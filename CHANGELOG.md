@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.0 - 2026-11-29
+
+### Breaking changes
+
+- Require vpndetection 6.0.0: a capped lookup fails open, and the README says so ([`1fac032`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/1fac0327a398b918d10e9f8ecdc42b78318ef260))
+
+### Features
+
+- Log a capped lookup at error level, to Rails.logger in a Rails app ([`9b98eba`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/9b98ebac5f89db6d078cd214444e18308fe2ddeb))
+
 ## 2.2.8 - 2026-11-29
 
 ### Features
