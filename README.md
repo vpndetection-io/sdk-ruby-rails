@@ -17,7 +17,7 @@ bundle add vpndetection-rails
 
 Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package brings on Debian and Alpine. The Dockerfile Rails generates already installs it.
 
-No API key needed to start. Without one, a lookup is on Unlimited, the free plan, which answers VPN, Tor and relay detection with no daily or monthly cap. A paid plan's key adds the hosting, CDN and proxy flags, `is_bot` (whether an automated client such as a search engine's crawler uses the address), the AS's `type`, the provider behind each flag, and `bot`, whose bot it is and whether its operator vouches for the address: create one in the [console](https://app.vpndetection.io). A free account tries every field.
+Lookups need no API key to try: the free plan answers each address's first lookups of the day without one, with VPN, Tor and relay detection. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup: the hosting, CDN and proxy flags, `is_bot` (whether an automated client such as a search engine's crawler uses the address), the AS's `type`, the provider behind each flag, and `bot`, whose bot it is and whether its operator vouches for the address. Create a key in the [console](https://app.vpndetection.io).
 
 ```ruby
 # config/application.rb
@@ -69,7 +69,7 @@ on_blocked: ->(request, lookup) { [303, { "location" => "/no-vpn" }, []] }
 
 ## Let verified crawlers through
 
-With `allow_bots: true`, the request's own `User-Agent` goes with its lookup when it names a crawler, and a request whose answer says its crawler is `verified`, the agent's operator vouching for the address, is never refused, whatever your `block_condition` matches. The answer is still on the request. It is off by default. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. The verdict, and `bot`, are a paid plan's, so an app without a key, or on a free key past its trial, lets no crawler through, and the middleware warns once.
+With `allow_bots: true`, the request's own `User-Agent` goes with its lookup when it names a crawler, and a request whose answer says its crawler is `verified`, the agent's operator vouching for the address, is never refused, whatever your `block_condition` matches. The answer is still on the request. It is off by default. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. The verdict, and `bot`, are a paid plan's, so an app without a key, or on a free key past its organization's full answers for the day, lets no crawler through, and the middleware warns once.
 
 ```ruby
 # config/application.rb
@@ -86,7 +86,7 @@ use VPNDetection::Rails::Middleware, api_key: ENV["VPNDETECTION_API_KEY"],
                                      block_condition: { is_hosting: true }, allow_bots: true
 ```
 
-The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only a key with every field gets one, a paid plan's or a free account's trial: without a key, or past the trial, no answer carries `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
+The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer with every field carries one, a paid plan's or a free key's within its organization's full answers for the day: without a key, or past those, no answer carries `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
 
 ```ruby
 block_condition: { user_agent: { verdict: "spoofed" } }
@@ -136,15 +136,16 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-Unlimited, with a key or without one, leaves out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags and the AS's `type`, and of the detail behind each flag it answers only Tor's and relay's. A member your plan does not include is `nil`, which means "not in your plan" rather than "checked, and no". Ruby makes that easy to lose, since `nil` and `false` are both falsy.
+A lookup with no key, and a free key's past your organization's full answers for the day, leave out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags and the AS's `type`, and of the detail behind each flag answer only Tor's and relay's; the free key's also leaves out `is_vpn`, and says so with `trial_expired` true. A member the answer does not carry is `nil`, which means "not in this answer" rather than "checked, and no", and a `false` from `vpn?` on an answer without `is_vpn` is the same: never "not a VPN". Ruby makes that easy to lose, since `nil` and `false` are both falsy.
 
 ```ruby
 lookup.result.hosting?            # true or false, never nil
 lookup.result.is_hosting          # nil when your plan does not include it
 lookup.result.included?(:is_hosting)
+lookup.result.included?(:is_vpn)  # false past a free key's full answers for the day
 ```
 
-A `block_condition` naming a member your plan does not serve can never match, so the middleware warns once instead of failing silently: a condition on `is_bot`, or on `asn: { type: ... }`, which it names as `asn.type`, is reported that way without a paid plan, never matched. Pass `on_missing_field: :raise` to make it an error.
+A `block_condition` naming a member your plan does not serve can never match, so the middleware warns once instead of failing silently: a condition on `is_bot`, or on `asn: { type: ... }`, which it names as `asn.type`, is reported that way without a paid plan, and so is one on `is_vpn` past a free key's full answers for the day, never matched. Pass `on_missing_field: :raise` to make it an error.
 
 ## Other Libraries
 
