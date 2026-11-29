@@ -15,10 +15,11 @@ class RailtieTest < Minitest::Test
 
   GOOGLEBOT = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
   WARNINGS = []
+  LOG = StringIO.new
 
   class App < ::Rails::Application
     config.eager_load = false
-    config.logger = Logger.new(nil)
+    config.logger = Logger.new(LOG)
     config.secret_key_base = 'x' * 64
     config.hosts.clear
     config.vpndetection = {
@@ -70,6 +71,20 @@ class RailtieTest < Minitest::Test
     assert_equal 200, verified.status
     assert_equal 'handler ran', verified.body
     assert_equal 403, spoofed.status
+  end
+
+  # A capped lookup is logged at error level to the app's own logger, which the Railtie's middleware
+  # takes where config.vpndetection names none, and the request still reaches the handler.
+  def test_a_capped_lookup_is_logged_to_the_rails_logger_and_the_request_passes
+    capped = TestHelper::CORPUS['middleware']['capped']['body']
+    stub_lookups(capped['ip'] => { body: capped })
+    LOG.truncate(0)
+    LOG.rewind
+    response = Rack::MockRequest.new(App).get('/', 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_X_VISITOR' => capped['ip'])
+
+    assert_equal 200, response.status
+    assert_equal 'handler ran', response.body
+    assert_match(/\bERROR\b.*quota_exceeded/, LOG.string)
   end
 
   def test_it_sits_right_after_rails_own_remote_ip

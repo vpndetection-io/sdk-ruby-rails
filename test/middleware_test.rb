@@ -22,6 +22,8 @@ class MiddlewareTest < Minitest::Test
       'is_vpn' => lookup&.result&.is_vpn,
       'bogon' => lookup&.result&.bogon?,
       'error' => lookup&.error&.class&.name,
+      'error_kind' => lookup&.error&.kind&.to_s,
+      'answered' => !lookup&.result.nil?,
       'attached' => !lookup.nil?
     )
     [200, { 'content-type' => 'application/json' }, [body]]
@@ -375,6 +377,52 @@ class MiddlewareTest < Minitest::Test
     assert_nil body['is_vpn'], 'absent, never false'
     assert_equal 1, warnings.length
     assert_match(/names is_vpn, which your plan does not include/, warnings.first)
+  end
+
+  # A capped answer is a failed lookup, through a real request cycle: the client raises quota_exceeded
+  # for it, so no answer is attached and no condition is evaluated (this one WOULD match the capped body),
+  # the request passes unless fail_closed refuses it, and the error is logged once a minute, at error level.
+  def test_corpus_a_capped_lookup_is_a_failed_lookup_logged_at_error_once_a_minute
+    c = MIDDLEWARE['capped']
+    ip = c['body']['ip']
+    would_match = { location: { country: c['body']['location']['country'] } }
+    serving(c['body'])
+    log = StringIO.new
+    now = 1000.0
+    options = { client: VPNDetection::Client.new(cache: false, retries: 0), ip_selector: ->(_r) { ip },
+                block_condition: would_match, logger: Logger.new(log) }
+    stack = VPNDetection::Rails::Middleware.new(APP, **options)
+    stack.instance_variable_get(:@core).instance_variable_set(:@clock, -> { now })
+
+    body = request_through(stack, remote_addr: '45.83.91.9')
+    assert_equal 'VPNDetection::Error', body['error'], 'the request passed, with the failure on it'
+    assert c['expect']['failOpen']['passes']
+    assert_equal c['expect']['failOpen']['attached'], body['answered'], 'no answer is attached'
+    assert_equal c['expect']['log']['names'], body['error_kind']
+    assert_equal 1, log.string.lines.length
+    assert_match(/\bERROR\b/, log.string)
+    assert_includes log.string, c['expect']['log']['names']
+
+    now += c['expect']['log']['atMostPerSeconds'] - 1
+    3.times { assert_equal 200, Rack::MockRequest.new(stack).get('/', 'REMOTE_ADDR' => '45.83.91.9').status }
+    assert_equal 1, log.string.lines.length, 'a minute has not passed'
+    now += 1
+    request_through(stack, remote_addr: '45.83.91.9')
+    assert_equal 2, log.string.lines.length
+
+    status, = call(**options, fail_closed: true, logger: Logger.new(StringIO.new))
+    assert_equal c['expect']['failClosed']['passes'] ? 200 : 403, status
+  end
+
+  # The same lookup, uncapped, logs nothing and attaches its answer.
+  def test_an_uncapped_request_logs_nothing
+    log = StringIO.new
+    client, = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true, 'cap_reached' => false })
+    status, body = call(client: client, ip_selector: ->(_r) { PUBLIC_IP }, logger: Logger.new(log))
+
+    assert_equal 200, status
+    assert body['answered']
+    assert_empty log.string
   end
 
   def test_a_private_client_address_is_answered_locally_and_never_blocks
