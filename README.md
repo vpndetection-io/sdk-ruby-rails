@@ -122,6 +122,8 @@ If the address resolves to a private one, the middleware says so once. That is e
 
 The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Pass `fail_closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
+An answer with `cap_reached` true is a failed lookup too, from 3.0.0. Your organization's lookups with every field are used, so the client raises `:quota_exceeded` and the request is let through with nothing attached but the error, and no `block_condition` is evaluated: the answer has only the basics, and a condition on a flag it lacks would pass every visitor. `fail_closed: true` refuses it, as it refuses any failed lookup. It is logged at error level, naming `quota_exceeded`, at most once a minute however many requests are capped, to `Rails.logger`, or to the `logger:` you pass, and to standard error in a Rack app with neither. A request that is not capped logs nothing.
+
 ## Cost and latency
 
 Answers are cached for an hour, so a returning visitor costs nothing, and private addresses never leave the process. A cache miss is one request to our API, bounded at 2.5 seconds by default and not retried: on a request path, failing open fast beats holding a visitor while we retry.
@@ -136,16 +138,15 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-A lookup with no key, and a free key's past your organization's full answers for the day, leave out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags and the AS's `type`, and of the detail behind each flag answer only Tor's and relay's; the free key's also leaves out `is_vpn`, and says so with `trial_expired` true. A member the answer does not carry is `nil`, which means "not in this answer" rather than "checked, and no", and a `false` from `vpn?` on an answer without `is_vpn` is the same: never "not a VPN". Ruby makes that easy to lose, since `nil` and `false` are both falsy.
+A lookup with no key leaves out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags and the AS's `type`, and of the detail behind each flag answers only Tor's and relay's. A capped answer leaves out those and `is_vpn` too, but the client raises it, so it never reaches `lookup.result`. A member the answer does not carry is `nil`, which means "not in this answer" rather than "checked, and no", and a `false` from `vpn?` on an answer without `is_vpn` is the same: never "not a VPN". Ruby makes that easy to lose, since `nil` and `false` are both falsy.
 
 ```ruby
 lookup.result.hosting?            # true or false, never nil
 lookup.result.is_hosting          # nil when your plan does not include it
 lookup.result.included?(:is_hosting)
-lookup.result.included?(:is_vpn)  # false past a free key's full answers for the day
 ```
 
-A `block_condition` naming a member your plan does not serve can never match, so the middleware warns once instead of failing silently: a condition on `is_bot`, or on `asn: { type: ... }`, which it names as `asn.type`, is reported that way without a paid plan, and so is one on `is_vpn` past a free key's full answers for the day, never matched. Pass `on_missing_field: :raise` to make it an error.
+A `block_condition` naming a member your plan does not serve can never match, so the middleware warns once instead of failing silently: a condition on `is_bot`, or on `asn: { type: ... }`, which it names as `asn.type`, is reported that way without a paid plan. Pass `on_missing_field: :raise` to make it an error.
 
 ## Other Libraries
 
