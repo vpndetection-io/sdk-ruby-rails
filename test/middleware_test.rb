@@ -339,7 +339,7 @@ class MiddlewareTest < Minitest::Test
     assert_equal 200, carrier_status({ company: { name: 'Someone Else' } })
   end
 
-  # Unlimited's answer carries neither is_bot nor the AS's type. A condition on either never
+  # A keyless answer carries neither is_bot nor the AS's type. A condition on either never
   # matches, so the request goes through, and the report names the member, the AS's by its path.
   def test_a_condition_on_is_bot_or_the_as_type_without_a_key_is_reported_missing_never_matched
     keyless = { 'ip' => PUBLIC_IP, 'is_vpn' => true,
@@ -357,6 +357,24 @@ class MiddlewareTest < Minitest::Test
       assert_match(/names #{Regexp.escape(member)}, which your plan does not include/, warnings.first)
       Typhoeus::Expectation.clear
     end
+  end
+
+  # A free key past its organization's full answers for the day gets the basics, with no is_vpn
+  # (spec 2026.11.28). A condition on it never matches, so the request goes through with the
+  # answer attached, and the report names the member.
+  def test_a_condition_on_is_vpn_past_a_free_keys_full_answers_is_reported_missing_never_matched
+    basics = MIDDLEWARE['conditions'].find { |c| c['name'] == 'is-vpn-past-the-days-full-answers' }['body']
+    client, = serving(basics)
+    warnings = []
+    status, body = call(client: client, ip_selector: ->(_r) { basics['ip'] },
+                        block_condition: { is_vpn: true }, on_warn: ->(m) { warnings << m })
+
+    assert_equal 200, status
+    assert body['attached']
+    assert_nil body['error'], 'the answer is read'
+    assert_nil body['is_vpn'], 'absent, never false'
+    assert_equal 1, warnings.length
+    assert_match(/names is_vpn, which your plan does not include/, warnings.first)
   end
 
   def test_a_private_client_address_is_answered_locally_and_never_blocks
