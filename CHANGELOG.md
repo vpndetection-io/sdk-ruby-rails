@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 2.2.8 - 2026-11-29
+
+### Features
+
+- Require vpndetection 5.24.0: a free key's answer without is_vpn reads ([`029cb93`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/029cb93c1a21e7608875fae0b834907297e64b09))
+
 ## 2.2.7 - 2026-11-28
 
 ### Fixes
