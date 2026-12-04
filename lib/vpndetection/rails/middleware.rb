@@ -19,11 +19,12 @@ module VPNDetection
     # `allow_bots: true` sends the request's own `User-Agent` with its lookup and
     # never refuses a request whose crawler the answer calls `verified`.
     #
-    # A lookup the client raises `:quota_exceeded` for, because the answer carries
-    # `cap_reached`, is a failed lookup like any other: the request is let through
-    # with nothing attached but the error, no condition is evaluated, and
-    # `fail_closed` refuses it. It is logged at error level, at most once a minute,
-    # to `logger:`, which is `Rails.logger` in a Rails app.
+    # A lookup the client raises `:quota_exceeded` for, a spent quota, is a failed
+    # lookup like any other: the request is let through with nothing attached but
+    # the error, no condition is evaluated, and `fail_closed` refuses it. An answer
+    # that ever carries `cap_reached` is the same, and is also logged at error
+    # level, at most once a minute, to `logger:`, which is `Rails.logger` in a
+    # Rails app.
     class Middleware
       ENV_KEY = 'vpndetection'
 

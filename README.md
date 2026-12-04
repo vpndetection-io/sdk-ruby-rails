@@ -17,7 +17,7 @@ bundle add vpndetection-rails
 
 Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package brings on Debian and Alpine. The Dockerfile Rails generates already installs it.
 
-Lookups need no API key to try: the free plan answers each address's first lookups of the day without one, with VPN, Tor and relay detection. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup: the hosting, CDN and proxy flags, `is_bot` (whether an automated client such as a search engine's crawler uses the address), the AS's `type`, the provider behind each flag, and `bot`, whose bot it is and whether its operator vouches for the address. Create a key in the [console](https://app.vpndetection.io).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in, as below. A free key answers the core answer on its organization's quota: VPN, Tor and relay detection, `is_anycast`, `hostname`, and country-level `location` and `asn`. Past the quota, each lookup fails with `:quota_exceeded` until the quota resets, and the request is let through ([When a lookup fails](#when-a-lookup-fails)). The Data plan answers every field, at the volume you need ([pricing](https://vpndetection.io/pricing)): the hosting, CDN and proxy flags, `is_bot` (whether an automated client such as a search engine's crawler uses the address), the AS's `type`, the provider behind each flag, and `bot`, whose bot it is and whether its operator vouches for the address.
 
 ```ruby
 # config/application.rb
@@ -69,7 +69,7 @@ on_blocked: ->(request, lookup) { [303, { "location" => "/no-vpn" }, []] }
 
 ## Let verified crawlers through
 
-With `allow_bots: true`, the request's own `User-Agent` goes with its lookup when it names a crawler, and a request whose answer says its crawler is `verified`, the agent's operator vouching for the address, is never refused, whatever your `block_condition` matches. The answer is still on the request. It is off by default. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. The verdict, and `bot`, are a paid plan's, so an app without a key, or on a free key past its organization's full answers for the day, lets no crawler through, and the middleware warns once.
+With `allow_bots: true`, the request's own `User-Agent` goes with its lookup when it names a crawler, and a request whose answer says its crawler is `verified`, the agent's operator vouching for the address, is never refused, whatever your `block_condition` matches. The answer is still on the request. It is off by default. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. The verdict, and `bot`, are a paid plan's, so an app on a free key lets no crawler through, and the middleware warns once.
 
 ```ruby
 # config/application.rb
@@ -86,7 +86,7 @@ use VPNDetection::Rails::Middleware, api_key: ENV["VPNDETECTION_API_KEY"],
                                      block_condition: { is_hosting: true }, allow_bots: true
 ```
 
-The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer with every field carries one, a paid plan's or a free key's within its organization's full answers for the day: without a key, or past those, no answer carries `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
+The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer with every field carries one, a paid plan's: a free key's answer carries no `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
 
 ```ruby
 block_condition: { user_agent: { verdict: "spoofed" } }
@@ -122,7 +122,7 @@ If the address resolves to a private one, the middleware says so once. That is e
 
 The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Pass `fail_closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-An answer with `cap_reached` true is a failed lookup too, from 3.0.0. Your organization's lookups with every field are used, so the client raises `:quota_exceeded` and the request is let through with nothing attached but the error, and no `block_condition` is evaluated: the answer has only the basics, and a condition on a flag it lacks would pass every visitor. `fail_closed: true` refuses it, as it refuses any failed lookup. It is logged at error level, naming `quota_exceeded`, at most once a minute however many requests are capped, to `Rails.logger`, or to the `logger:` you pass, and to standard error in a Rack app with neither. A request that is not capped logs nothing.
+A spent quota is a failed lookup too: the client raises `:quota_exceeded` and the request is let through with nothing attached but the error, and no `block_condition` is evaluated. `fail_closed: true` refuses it, as it refuses any failed lookup. An answer that ever has `cap_reached` true is the same (from 3.0.0), and is also logged at error level, naming `quota_exceeded`, at most once a minute however many requests are capped, to `Rails.logger`, or to the `logger:` you pass, and to standard error in a Rack app with neither. A request that is not capped logs nothing.
 
 ## Cost and latency
 
@@ -138,7 +138,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-A lookup with no key leaves out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags and the AS's `type`, and of the detail behind each flag answers only Tor's and relay's. A capped answer leaves out those and `is_vpn` too, but the client raises it, so it never reaches `lookup.result`. A member the answer does not carry is `nil`, which means "not in this answer" rather than "checked, and no", and a `false` from `vpn?` on an answer without `is_vpn` is the same: never "not a VPN". Ruby makes that easy to lose, since `nil` and `false` are both falsy.
+A free key's answer leaves out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags and the AS's `type`, and of the detail behind each flag answers only Tor's and relay's. A member the answer does not carry is `nil`, which means "not in this answer" rather than "checked, and no", and a `false` from `vpn?` on an answer without `is_vpn` is the same: never "not a VPN". Ruby makes that easy to lose, since `nil` and `false` are both falsy.
 
 ```ruby
 lookup.result.hosting?            # true or false, never nil
