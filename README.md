@@ -122,7 +122,7 @@ If the address resolves to a private one, the middleware says so once. That is e
 
 The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Pass `fail_closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-A spent quota is a failed lookup too: the client raises `:quota_exceeded` and the request is let through with nothing attached but the error, and no `block_condition` is evaluated. `fail_closed: true` refuses it, as it refuses any failed lookup. An answer that ever has `cap_reached` true is the same (from 3.0.0), and is also logged at error level, naming `quota_exceeded`, at most once a minute however many requests are capped, to `Rails.logger`, or to the `logger:` you pass, and to standard error in a Rack app with neither. A request that is not capped logs nothing.
+A spent quota is a failed lookup too: the client raises `:quota_exceeded` and the request is let through with nothing attached but the error, and no `block_condition` is evaluated. `fail_closed: true` refuses it, as it refuses any failed lookup. An answer that ever has `cap_reached` true is the same (from 3.0.0). Each one is also logged at error level, naming `quota_exceeded`, at most once a minute however many requests are refused, to `Rails.logger`, or to the `logger:` you pass, and to standard error in a Rack app with neither. A key past its quota is logged from 3.0.1, an answer with `cap_reached` true since 3.0.0. A request that fails any other way logs nothing.
 
 ## Cost and latency
 
@@ -138,7 +138,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-A free key's answer leaves out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags and the AS's `type`, and of the detail behind each flag answers only Tor's and relay's. A member the answer does not carry is `nil`, which means "not in this answer" rather than "checked, and no", and a `false` from `vpn?` on an answer without `is_vpn` is the same: never "not a VPN". Ruby makes that easy to lose, since `nil` and `false` are both falsy.
+A free key's answer leaves out `is_hosting`, `is_cdn`, `is_bot`, the five proxy flags (`is_ispproxy` and `ispproxy` among them) and the AS's `type`, and of the detail behind each flag answers only Tor's and relay's. A member the answer does not carry is `nil`, which means "not in this answer" rather than "checked, and no", and a `false` from `vpn?` on an answer without `is_vpn` is the same: never "not a VPN". Ruby makes that easy to lose, since `nil` and `false` are both falsy.
 
 ```ruby
 lookup.result.hosting?            # true or false, never nil

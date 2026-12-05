@@ -33,6 +33,14 @@ class RailtieTest < Minitest::Test
   end
   App.initialize!
 
+  # One middleware serves every test, and logs a spent quota once a minute, so a test that reads the log
+  # starts with the minute elapsed.
+  def setup
+    node = App.app
+    node = node.instance_variable_get(:@app) until node.is_a?(VPNDetection::Rails::Middleware)
+    node.instance_variable_get(:@core).instance_variable_set(:@capped_logged_at, nil)
+  end
+
   def teardown
     Typhoeus::Expectation.clear
   end
@@ -81,6 +89,20 @@ class RailtieTest < Minitest::Test
     LOG.truncate(0)
     LOG.rewind
     response = Rack::MockRequest.new(App).get('/', 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_X_VISITOR' => capped['ip'])
+
+    assert_equal 200, response.status
+    assert_equal 'handler ran', response.body
+    assert_match(/\bERROR\b.*quota_exceeded/, LOG.string)
+  end
+
+  # A key past its quota is a 429 with no answer, and is logged to the app's own logger as a capped answer is.
+  def test_a_spent_quota_is_logged_to_the_rails_logger_and_the_request_passes
+    spent = TestHelper::CORPUS['middleware']['quotaSpent']
+    ip = '45.83.91.5'
+    stub_lookups(ip => { status: spent['status'], body: spent['body'], headers: spent['headers'] })
+    LOG.truncate(0)
+    LOG.rewind
+    response = Rack::MockRequest.new(App).get('/', 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_X_VISITOR' => ip)
 
     assert_equal 200, response.status
     assert_equal 'handler ran', response.body

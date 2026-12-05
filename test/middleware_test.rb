@@ -319,16 +319,16 @@ class MiddlewareTest < Minitest::Test
   # answer to a request from that carrier's own public address.
   CARRIER = TestHelper::CORPUS['lookup'].find { |c| c['name'] == 'paid-carrier-ssh-smtp-bittorrent' }['body']
 
-  def carrier_status(condition)
-    origin = TestServer.new(delay: 0) { |_path| [200, JSON.generate(CARRIER)] }
+  def carrier_status(condition, answer = CARRIER)
+    origin = TestServer.new(delay: 0) { |_path| [200, JSON.generate(answer)] }
     warnings = []
     app = Rack::Builder.new do
       use VPNDetection::Rails::Middleware, api_key: 'k_carrier', base_url: origin.base_url,
                                            block_condition: condition, on_warn: ->(m) { warnings << m }
       run APP
     end
-    status = Rack::MockRequest.new(app).get('/', 'REMOTE_ADDR' => CARRIER['ip']).status
-    assert_equal ["/#{CARRIER['ip']}"], origin.paths, condition.inspect
+    status = Rack::MockRequest.new(app).get('/', 'REMOTE_ADDR' => answer['ip']).status
+    assert_equal ["/#{answer['ip']}"], origin.paths, condition.inspect
     assert_empty warnings, condition.inspect
     status
   ensure
@@ -339,6 +339,16 @@ class MiddlewareTest < Minitest::Test
     assert_equal 403, carrier_status({ is_carrier: true })
     assert_equal 403, carrier_status({ company: { name: CARRIER['company']['name'] } })
     assert_equal 200, carrier_status({ company: { name: 'Someone Else' } })
+  end
+
+  # ISP Proxy IP, the same way: the corpus's widest answer is flagged, with a medium-confidence detail.
+  ISPPROXY = TestHelper::CORPUS['lookup'].find { |c| c['name'] == 'max-full-shape' }['body']
+
+  def test_a_condition_on_the_isp_proxy_flag_or_its_detail_blocks
+    assert_equal 403, carrier_status({ is_ispproxy: true }, ISPPROXY)
+    assert_equal 403, carrier_status({ ispproxy: { confidence: %w[high medium] } }, ISPPROXY)
+    assert_equal 403, carrier_status({ ispproxy: { provider: ISPPROXY['ispproxy']['provider'] } }, ISPPROXY)
+    assert_equal 200, carrier_status({ ispproxy: { confidence: 'low' } }, ISPPROXY)
   end
 
   # A keyless answer carries neither is_bot nor the AS's type. A condition on either never
