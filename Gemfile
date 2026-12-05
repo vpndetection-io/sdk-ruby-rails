@@ -11,3 +11,5 @@ gem 'rubocop', '~> 1.66', require: false
 # The Railtie's test boots a Rails app; the gem itself needs only Rack.
 gem 'railties', '>= 7.1'
 gem 'typhoeus', '~> 1.4'
+# The repeated-header test sends two X-Forwarded-For lines over a socket to a real Rack server.
+gem 'webrick', '~> 1.9'
