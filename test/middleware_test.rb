@@ -280,15 +280,19 @@ class MiddlewareTest < Minitest::Test
     on_warn = ->(m) { warnings << m }
     forwarded = { 'X-Forwarded-For' => PUBLIC_IP }
     [
-      [remote_ip_stack(client: client, on_warn: on_warn), '10.0.0.5', forwarded],
-      [remote_ip_stack(client: client, on_warn: on_warn), '127.0.0.1', forwarded],
+      [remote_ip_stack(client: client, on_warn: on_warn), '10.0.0.5', forwarded, PUBLIC_IP],
+      [remote_ip_stack(client: client, on_warn: on_warn), '127.0.0.1', forwarded, PUBLIC_IP],
       [remote_ip_stack(proxies: [IPAddr.new('45.83.91.0/24')], client: client, on_warn: on_warn),
-       '45.83.91.9', forwarded],
-      [remote_ip_stack(proxies: ['45.83.91.9'], client: client, on_warn: on_warn), '45.83.91.9', forwarded],
-      [remote_ip_stack(client: client, on_warn: on_warn), PUBLIC_IP, {}],
-      [remote_ip_stack(client: client, on_warn: on_warn, ip_selector: lambda(&:ip)), '45.83.91.9', forwarded]
-    ].each do |stack, peer, headers|
-      request_through(stack, remote_addr: peer, headers: headers)
+       '45.83.91.9', forwarded, PUBLIC_IP],
+      [remote_ip_stack(proxies: ['45.83.91.9'], client: client, on_warn: on_warn), '45.83.91.9', forwarded, PUBLIC_IP],
+      [remote_ip_stack(client: client, on_warn: on_warn), PUBLIC_IP, {}, PUBLIC_IP],
+      [remote_ip_stack(client: client, on_warn: on_warn, ip_selector: lambda(&:ip)), '45.83.91.9', forwarded,
+       '45.83.91.9']
+    ].each do |stack, peer, headers, visitor|
+      body = request_through(stack, remote_addr: peer, headers: headers)
+
+      assert body['attached'], "#{peer} #{headers}: no lookup was attached, so nothing was checked for a warning"
+      assert_equal visitor, body['ip'], "#{peer} #{headers}"
     end
 
     assert_empty warnings
@@ -460,20 +464,54 @@ class MiddlewareTest < Minitest::Test
     end
   end
 
-  def test_corpus_conditions
-    MIDDLEWARE['conditions'].each do |c|
+  # One test per corpus case, so a failing case is named and cannot hide the ones after it. Each also reads
+  # the lookup the middleware attached: with the middleware removed, 403 cases still failed their status, but
+  # a case expecting a 200 passed whatever the app saw.
+  MIDDLEWARE['conditions'].each do |c|
+    define_method("test_corpus_condition_#{c['name'].tr('^A-Za-z0-9', '_')}") do
       why = "#{c['name']}: #{c['why']}"
       ip = c['bogon'] || c['body']['ip']
-      client, = serving(c['body'] || { 'ip' => ip })
+      client, calls = serving(c['body'] || { 'ip' => ip })
       warnings = []
-      status, = call(client: client, ip_selector: ->(_r) { ip },
-                     block_condition: c['condition'], on_warn: ->(m) { warnings << m })
+      refused = []
+      on_blocked = lambda do |_request, lookup|
+        refused << lookup
+        [403, { 'content-type' => 'application/json' }, ['{}']]
+      end
+      status, body = call(client: client, ip_selector: ->(_r) { ip }, block_condition: c['condition'],
+                          on_warn: ->(m) { warnings << m }, on_blocked: on_blocked)
+      blocked = c['expect']['blocked']
 
-      assert_equal(c['expect']['blocked'] ? 403 : 200, status, why)
+      assert_equal(blocked ? 403 : 200, status, why)
+      assert_equal(blocked ? 1 : 0, refused.length, "#{why}: on_blocked ran once for a refusal and never otherwise")
+      assert_attached(blocked ? refused.first : nil, body, ip, bogon: c.key?('bogon'), served: c['body'], why: why)
+      assert_equal(c.key?('bogon') ? 0 : 1, calls.length, "#{why}: one lookup for a public address, none for a bogon")
       reported = warnings.grep(/does not include/)
       assert_equal(c['expect']['missing'].empty? ? 0 : 1, reported.length, why)
       c['expect']['missing'].each { |m| assert_match(/#{m}/, reported.first, why) }
-      Typhoeus::Expectation.clear
     end
+  end
+
+  # What the middleware attached for the request: the lookup a refusal was handed, or what the app read from
+  # `request.env['vpndetection']`. Its address is the one resolved and its answer is the one served.
+  def assert_attached(lookup, body, ip, bogon:, served:, why:)
+    is_vpn = bogon ? false : served['is_vpn']
+    if lookup
+      assert_equal ip, lookup.ip, "#{why}: the refused lookup's address"
+      assert_equal true, lookup.blocked?, why
+      assert_equal bogon, lookup.result.bogon?, "#{why}: bogon?"
+      assert_same_or_nil is_vpn, lookup.result.is_vpn, "#{why}: the served answer's is_vpn"
+    else
+      assert body['attached'], "#{why}: the app saw no lookup on request.env"
+      assert_equal ip, body['ip'], "#{why}: the attached lookup's address"
+      assert body['answered'], "#{why}: the lookup carried no answer"
+      assert_equal bogon, body['bogon'], "#{why}: bogon?"
+      assert_same_or_nil is_vpn, body['is_vpn'], "#{why}: the served answer's is_vpn"
+    end
+  end
+
+  # A member a plan does not serve reads as nil, which assert_equal no longer takes as the expected value.
+  def assert_same_or_nil(want, got, message)
+    want.nil? ? assert_nil(got, message) : assert_equal(want, got, message)
   end
 end
