@@ -126,7 +126,7 @@ A spent quota is a failed lookup too: the client raises `:quota_exceeded` and th
 
 ## Cost and latency
 
-Answers are cached for an hour, so a returning visitor costs nothing, and private addresses never leave the process. A cache miss is one request to our API, bounded at 2.5 seconds by default and not retried: on a request path, failing open fast beats holding a visitor while we retry.
+Answers are cached for an hour, so a returning visitor costs nothing, and private addresses never leave the process. A cache miss is one request to our API, bounded at 2.5 seconds by default and not retried: on a request path, failing open fast beats holding a visitor while we retry. Pass `timeout:` (seconds; `0` is no bound) or `retries:` to change either, and `nil` for either is its default.
 
 Files in `public/`, compiled assets included, never reach the middleware: `ActionDispatch::Static` answers them first, so they cost no lookup. Skip the routes you do not care about:
 
