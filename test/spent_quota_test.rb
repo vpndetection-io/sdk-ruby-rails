@@ -15,8 +15,8 @@ class SpentQuotaTest < Minitest::Test
 
   APP = lambda do |env|
     lookup = VPNDetection::Rails.lookup(env)
-    body = JSON.generate('answered' => !lookup&.result.nil?, 'error_kind' => lookup&.error&.kind&.to_s,
-                         'error_result' => !lookup&.error&.result.nil?)
+    body = JSON.generate('attached' => !lookup.nil?, 'answered' => !lookup&.result.nil?,
+                         'error_kind' => lookup&.error&.kind&.to_s, 'error_result' => !lookup&.error&.result.nil?)
     [200, { 'content-type' => 'application/json' }, [body]]
   end
 
@@ -88,14 +88,15 @@ class SpentQuotaTest < Minitest::Test
 
   def test_a_failure_that_is_not_a_spent_quota_logs_nothing
     {
-      'a 500' => [500, JSON.generate('error' => 'lookup failed'), {}],
-      'a rate limit' => [429, JSON.generate('error' => 'slow down'), { 'Retry-After' => '1' }],
-    }.each do |name, response|
+      'a 500' => [[500, JSON.generate('error' => 'lookup failed'), {}], 'server_error'],
+      'a rate limit' => [[429, JSON.generate('error' => 'slow down'), { 'Retry-After' => '1' }], 'rate_limited'],
+    }.each do |name, (response, kind)|
       @served['9.9.9.9'] = response
       status, body = visit(build_stack, '9.9.9.9')
 
       assert_equal 200, status, name
-      refute_equal 'quota_exceeded', body['error_kind'], name
+      assert body['attached'], "#{name}: no lookup was attached, so nothing was checked for a log"
+      assert_equal kind, body['error_kind'], name
       assert_empty @log.string, "#{name} logs nothing"
     end
   end
