@@ -124,6 +124,25 @@ class MiddlewareTest < Minitest::Test
     assert_equal({ 'why' => 'nordvpn' }, body)
   end
 
+  # `on_blocked: 5` raised NoMethodError on every refusal, `skip: 5` on every
+  # request (vpndetection 6.1.0, which also built an `ip_selector: 5`): each is
+  # refused where the middleware is built, and nil is unset.
+  def test_a_callback_that_cannot_be_called_is_refused_where_the_middleware_is_built
+    client, calls = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
+    [5, true, false, 'x', Object.new].each do |value|
+      %i[on_blocked skip ip_selector].each do |option|
+        assert_raises(ArgumentError, "#{option} #{value.inspect}") do
+          VPNDetection::Rails::Middleware.new(APP, client: client, block_condition: { 'is_vpn' => true }, option => value)
+        end
+      end
+    end
+    assert_empty calls
+
+    status, = call(client: client, ip_selector: nil, skip: nil, on_blocked: nil, remote_addr: PUBLIC_IP,
+                   block_condition: { 'is_vpn' => true })
+    assert_equal 403, status, 'nil is unset, as it was'
+  end
+
   def test_skip_leaves_the_request_untouched
     client, calls = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
     status, body = call(client: client, ip_selector: ->(_r) { PUBLIC_IP },
