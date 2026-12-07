@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.2 - 2026-12-07
+
+### Fixes
+
+- Require vpndetection 6.1.1: nil timeout and retries are the middleware's defaults, and a condition that cannot work is refused when built ([`a38a75f`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/a38a75f87dde72df535be5e40c62b9c0db62aaa9))
+- Refuse an on_blocked that cannot be called where the middleware is built ([`3f7d78c`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/3f7d78cc970541a7665659b576b36982b5b529c3))
+
 ## 3.0.1 - 2026-12-05
 
 ### Features
