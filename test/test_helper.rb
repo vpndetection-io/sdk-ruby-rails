@@ -52,7 +52,8 @@ end
 # answered before the next one is even queued, so it would measure a peak of one
 # whatever the concurrency was set to.
 class TestServer
-  attr_reader :peak, :paths
+  # `headers` holds each request's own, names lowercased, in the order `paths` holds their paths.
+  attr_reader :peak, :paths, :headers
 
   def initialize(delay: 0.05, &handler)
     @socket = TCPServer.new('127.0.0.1', 0)
@@ -62,6 +63,7 @@ class TestServer
     @in_flight = 0
     @peak = 0
     @paths = []
+    @headers = []
     @acceptor = Thread.new { accept_loop }
   end
 
@@ -86,10 +88,10 @@ class TestServer
   end
 
   def serve(connection)
-    path = read_request(connection)
+    path, request_headers = read_request(connection)
     return if path.nil?
 
-    enter(path)
+    enter(path, request_headers)
     sleep(@delay)
     status, body, headers = @handler.call(path)
     extra = (headers || {}).map { |name, value| "#{name}: #{value}\r\n" }.join
@@ -110,16 +112,21 @@ class TestServer
     request_line = connection.gets
     return nil if request_line.nil?
 
+    headers = {}
     loop do
       header = connection.gets
       break if header.nil? || header.strip.empty?
+
+      name, value = header.split(':', 2)
+      headers[name.downcase] = value.to_s.strip
     end
-    request_line.split(' ')[1]
+    [request_line.split(' ')[1], headers]
   end
 
-  def enter(path)
+  def enter(path, headers)
     @lock.synchronize do
       @paths << path
+      @headers << headers
       @in_flight += 1
       @peak = [@peak, @in_flight].max
     end
