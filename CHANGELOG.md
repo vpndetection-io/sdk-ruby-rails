@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.3 - 2026-12-08
+
+### Fixes
+
+- Warn of an option the middleware does not read, naming the nearest one ([`bd46a95`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/bd46a95a35f32d8d2b58907baf99a17b873f1f37))
+- Require vpndetection 6.1.2: allow_bots sends 36 more crawlers' agents, and a misspelled option is warned of ([`c565bc9`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/c565bc97a87dec2d2bf8d782760d7b91fd9fea3c))
+
 ## 3.0.2 - 2026-12-07
 
 ### Fixes
