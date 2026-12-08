@@ -25,8 +25,15 @@ module VPNDetection
     # that ever carries `cap_reached` is the same, and is also logged at error
     # level, at most once a minute, to `logger:`, which is `Rails.logger` in a
     # Rails app.
+    #
+    # An option no one reads, `block_conditon` for `block_condition`, builds all the
+    # same and is warned of once, naming the nearest option; a stray key never raises.
     class Middleware
       ENV_KEY = 'vpndetection'
+
+      # The options this adapter reads beside the core's: `on_blocked` here, and `enabled`, which
+      # `config.vpndetection` takes to leave the middleware out. Known to the core, so none is a stray.
+      OWN_OPTIONS = %i[on_blocked enabled].freeze
 
       def initialize(app, **options)
         @app = app
@@ -41,7 +48,8 @@ module VPNDetection
         @check_passed_through = @check_forgery
         @on_warn = options[:on_warn]
         @core = VPNDetection::Middleware::Core.new(
-          Rails.default_ip_selector, Rails::SELECTORS.user_agent, **{ logger: rails_logger }.compact, **options
+          Rails.default_ip_selector, Rails::SELECTORS.user_agent, known_options: OWN_OPTIONS,
+                                                                  **{ logger: rails_logger }.compact, **options
         )
       end
 

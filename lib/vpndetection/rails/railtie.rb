@@ -8,6 +8,9 @@ module VPNDetection
     # Placed right after Rails' own RemoteIp, so `request.ip` already means
     # what your `trusted_proxies` say it means, and before the router, so a
     # refusal costs no controller work.
+    #
+    # Every key but `enabled` goes to the middleware as an option, so one it does
+    # not read, a misspelling, is warned of when the app boots.
     class Railtie < ::Rails::Railtie
       config.vpndetection = ActiveSupport::OrderedOptions.new
 
