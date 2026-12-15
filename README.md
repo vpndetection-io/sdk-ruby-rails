@@ -17,7 +17,7 @@ bundle add vpndetection-rails
 
 Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package brings on Debian and Alpine. The Dockerfile Rails generates already installs it.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in, as below. A free key answers the core answer on its organization's quota: VPN, Tor and relay detection, `is_anycast`, `hostname`, and country-level `location` and `asn`. Past the quota, each lookup fails with `:quota_exceeded` until the quota resets, and the request is let through ([When a lookup fails](#when-a-lookup-fails)). The Data plan answers every field, at the volume you need ([pricing](https://vpndetection.io/pricing)): the hosting, CDN and proxy flags, `is_bot` (whether an automated client such as a search engine's crawler uses the address), the AS's `type`, the provider behind each flag, and `bot`, whose bot it is and whether its operator vouches for the address.
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in, as below. A free key answers the core answer on its organization's quota: VPN, Tor and relay detection, `is_anycast`, `hostname`, and country-level `location` and `asn`. Past the quota, each lookup fails with `:quota_exceeded` until the quota resets, and the request is let through ([When a lookup fails](#when-a-lookup-fails)). A paid plan answers more fields, each plan its own set, at the volume you need ([pricing](https://vpndetection.io/pricing)): the hosting, CDN and proxy flags, `is_bot` (whether an automated client such as a search engine's crawler uses the address), the AS's `type`, the provider behind each flag, and `bot`, whose bot it is and whether its operator vouches for the address. A field your plan does not answer is absent from the answer.
 
 ```ruby
 # config/application.rb
@@ -71,7 +71,7 @@ An option the middleware does not read does nothing, and a misspelled `block_con
 
 ## Let verified crawlers through
 
-With `allow_bots: true`, the request's own `User-Agent` goes with its lookup when it names a crawler, and a request whose answer says its crawler is `verified`, the agent's operator vouching for the address, is never refused, whatever your `block_condition` matches. The answer is still on the request. It is off by default. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. The verdict, and `bot`, are a paid plan's, so an app on a free key lets no crawler through, and the middleware warns once.
+With `allow_bots: true`, the request's own `User-Agent` goes with its lookup when it names a crawler, and a request whose answer says its crawler is `verified`, the agent's operator vouching for the address, is never refused, whatever your `block_condition` matches. The answer is still on the request. It is off by default. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. Not every plan answers the verdict, or `bot` ([pricing](https://vpndetection.io/pricing)): on a key whose plan does not, no crawler is let through, and the middleware warns once.
 
 ```ruby
 # config/application.rb
@@ -88,7 +88,7 @@ use VPNDetection::Rails::Middleware, api_key: ENV["VPNDETECTION_API_KEY"],
                                      block_condition: { is_hosting: true }, allow_bots: true
 ```
 
-The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer with every field carries one, a paid plan's: a free key's answer carries no `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
+The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer from a plan that includes it carries one: a free key's answer carries no `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
 
 ```ruby
 block_condition: { user_agent: { verdict: "spoofed" } }
@@ -150,7 +150,7 @@ lookup.result.is_hosting          # nil when your plan does not include it
 lookup.result.included?(:is_hosting)
 ```
 
-A `block_condition` naming a member your plan does not serve can never match, so the middleware warns once instead of failing silently: a condition on `is_bot`, or on `asn: { type: ... }`, which it names as `asn.type`, is reported that way without a paid plan. Pass `on_missing_field: :raise` to make it an error.
+A `block_condition` naming a member your plan does not serve can never match, so the middleware warns once instead of failing silently: a condition on `is_bot`, or on `asn: { type: ... }`, which it names as `asn.type`, is reported that way on a plan that does not answer it. Pass `on_missing_field: :raise` to make it an error.
 
 ## Other Libraries
 
