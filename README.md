@@ -1,9 +1,9 @@
-# [<img src="https://s3.vpndetection.io/vpndetection-public/brand/mark.svg" alt="VPNDetection" height="28"/>](https://vpndetection.io/) VPNDetection Rails Middleware
+# [<img src="https://s3.vpndetection.io/vpndetection-public/brand/mark.svg" alt="VPNDetection" height="28"/>](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) VPNDetection Rails Middleware
 
 [![Gem](https://img.shields.io/gem/v/vpndetection-rails.svg)](https://rubygems.org/gems/vpndetection-rails)
 [![license](https://img.shields.io/github/license/vpndetection-io/sdk-ruby-rails.svg)](LICENSE)
 
-The official Rails middleware for the [VPNDetection](https://vpndetection.io) API: it checks each visitor's IP for VPN, Tor and proxy use, and can block them with a 403.
+The official Rails middleware for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) API: it checks each visitor's IP for VPN, Tor and proxy use, and can block them with a 403.
 
 It classifies the visitor behind each request as VPN, residential proxy, Tor, hosting, CDN or relay, and hands the answer to your controllers. Blocking is opt-in.
 
@@ -17,7 +17,7 @@ bundle add vpndetection-rails
 
 Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package brings on Debian and Alpine. The Dockerfile Rails generates already installs it.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in, as below. A free key returns the core fields on its organization's quota: VPN, Tor and relay detection, `is_anycast`, `hostname`, and country-level `location` and `asn`. Past the quota, each lookup fails with `:quota_exceeded` until the quota resets, and the request is let through ([When a lookup fails](#when-a-lookup-fails)). A paid plan answers more fields, each plan its own set, at the volume you need ([pricing](https://vpndetection.io/pricing)): the hosting, CDN and proxy flags, `is_bot` (whether an automated client such as a search engine's crawler uses the address), the AS's `type`, the provider behind each flag, and `bot`, whose bot it is and whether its operator vouches for the address. A field your plan does not answer is absent from the answer.
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) and pass it in, as below. A free key returns the core fields on its organization's quota: VPN, Tor and relay detection, `is_anycast`, `hostname`, and country-level `location` and `asn`. Past the quota, each lookup fails with `:quota_exceeded` until the quota resets, and the request is let through ([When a lookup fails](#when-a-lookup-fails)). A paid plan answers more fields, each plan its own set, at the volume you need ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails)): the hosting, CDN and proxy flags, `is_bot` (whether an automated client such as a search engine's crawler uses the address), the AS's `type`, the provider behind each flag, and `bot`, whose bot it is and whether its operator vouches for the address. A field your plan does not answer is absent from the answer.
 
 ```ruby
 # config/application.rb
@@ -71,7 +71,7 @@ An option the middleware does not read does nothing, and a misspelled `block_con
 
 ## Let verified crawlers through
 
-With `allow_bots: true`, the request's own `User-Agent` goes with its lookup when it names a crawler, and a request whose answer says its crawler is `verified`, the agent's operator vouching for the address, is never refused, whatever your `block_condition` matches. The answer is still on the request. It is off by default. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. Not every plan answers the verdict, or `bot` ([pricing](https://vpndetection.io/pricing)): on a key whose plan does not, no crawler is let through, and the middleware warns once.
+With `allow_bots: true`, the request's own `User-Agent` goes with its lookup when it names a crawler, and a request whose answer says its crawler is `verified`, the agent's operator vouching for the address, is never refused, whatever your `block_condition` matches. The answer is still on the request. It is off by default. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. Not every plan answers the verdict, or `bot` ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails)): on a key whose plan does not, no crawler is let through, and the middleware warns once.
 
 ```ruby
 # config/application.rb
@@ -138,7 +138,7 @@ Files in `public/`, compiled assets included, never reach the middleware: `Actio
 skip: ->(request) { request.path == "/up" || request.path.start_with?("/webhooks") }
 ```
 
-Beyond a few million distinct visitors a day, stop calling the API per request: [download the dataset](https://vpndetection.io/#databases) and look addresses up locally instead.
+Beyond a few million distinct visitors a day, stop calling the API per request: [download the dataset](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails#databases) and look addresses up locally instead.
 
 ## Absent is not false
 
@@ -160,7 +160,7 @@ There are official VPNDetection client libraries available for many languages in
 
 VPN Detection API: Accurate anonymity detection identifying VPNs, residential proxies, hosting servers, Tor nodes, CDNs, relays and more.
 
-[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.vpndetection.io/vpndetection-public/brand/logo-dark.svg"><img src="https://s3.vpndetection.io/vpndetection-public/brand/logo.svg" alt="VPNDetection" height="40"/></picture>](https://vpndetection.io/)
+[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.vpndetection.io/vpndetection-public/brand/logo-dark.svg"><img src="https://s3.vpndetection.io/vpndetection-public/brand/logo.svg" alt="VPNDetection" height="40"/></picture>](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails)
 
 ## License
 
