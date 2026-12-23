@@ -50,7 +50,7 @@ class BidsController < ApplicationController
 end
 ```
 
-Keep the two early returns. Once your quota is used, `found.result` is `nil`, and a controller that calls `found.result.vpn?` straight away gives every bidder a 500. `relay?` comes before the rest for people on iCloud Private Relay, many of whom don't know that they have it. A free key also tells you the country (`found.result.location["country"]`) and the network (`found.result.asn["name"]`). How to read the rest is on [the Ruby gem's page](https://docs.vpndetection.io/integrations/ruby?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails).
+Keep the two early returns. Once your quota is used, `found.result` is `nil`, and a controller that calls `found.result.vpn?` straight away gives every bidder a 500. `relay?` comes before the rest for people on iCloud Private Relay, many of whom don't know that they have it. A free key also tells you the country (`found.result.location["country"]`) and the network (`found.result.asn["name"]`). How to read the rest is on [the Ruby gem's page](https://docs.vpndetection.io/sdks/ruby?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails).
 
 On your own machine you are `127.0.0.1`, which is answered on the spot and flags nobody. An integration test can come from anywhere, and this one makes a real lookup:
 
@@ -170,7 +170,7 @@ The options are the same, and `VPNDetection::Rails.lookup(env)` has the answer. 
 | `allow_bots` | `false` | let verified crawlers past the condition |
 | `fail_closed` | `false` | refuse when there is no answer |
 | `timeout`, `retries` | `2.5`, `0` | how long a visitor waits, in seconds |
-| `client` | made from the key | a [`VPNDetection::Client`](https://docs.vpndetection.io/integrations/ruby?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) of yours, with its own `timeout` |
+| `client` | made from the key | a [`VPNDetection::Client`](https://docs.vpndetection.io/sdks/ruby?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) of yours, with its own `timeout` |
 | `logger` | `Rails.logger` | where a used-up quota is logged |
 | `on_warn` | standard error | `->(message) { Rails.logger.warn(message) }` puts warnings in your log |
 | `on_missing_field` | `:warn` | `:ignore`, or `:raise` when a condition names a field your plan leaves out |
