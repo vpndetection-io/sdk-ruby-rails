@@ -394,9 +394,8 @@ class MiddlewareTest < Minitest::Test
     end
   end
 
-  # A free key past its organization's full answers for the day gets the basics, with no is_vpn
-  # (spec 2026.11.28). A condition on it never matches, so the request goes through with the
-  # answer attached, and the report names the member.
+  # An answer in the basics carries no is_vpn (spec 2026.11.28). A condition on it never matches,
+  # so the request goes through with the answer attached, and the report names the member.
   def test_a_condition_on_is_vpn_past_a_free_keys_full_answers_is_reported_missing_never_matched
     basics = MIDDLEWARE['conditions'].find { |c| c['name'] == 'is-vpn-past-the-days-full-answers' }['body']
     client, = serving(basics)
