@@ -3,11 +3,7 @@
 [![Gem](https://img.shields.io/gem/v/vpndetection-rails.svg)](https://rubygems.org/gems/vpndetection-rails)
 [![license](https://img.shields.io/github/license/vpndetection-io/sdk-ruby-rails.svg)](LICENSE)
 
-The official Rails middleware for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) API: it checks each visitor's IP for VPN, Tor and proxy use, and can block them with a 403.
-
-It classifies the visitor behind each request as VPN, residential proxy, Tor, hosting, CDN or relay, and hands the answer to your controllers. Blocking is opt-in.
-
-It is Rack middleware, so it works in Sinatra, Hanami, Roda or a bare Rack app too; the Railtie is only what saves a Rails user from inserting it by hand.
+Rack middleware for Rails that looks each visitor up for a VPN, Tor or a proxy, so a controller can ask before it saves anything. This is [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails)'s own gem, and it runs in Sinatra or any other Rack app too.
 
 ## Getting Started
 
@@ -15,142 +11,181 @@ It is Rack middleware, so it works in Sinatra, Hanami, Roda or a bare Rack app t
 bundle add vpndetection-rails
 ```
 
-Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package brings on Debian and Alpine. The Dockerfile Rails generates already installs it.
-
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) and pass it in, as below. A free key returns the core fields on its organization's quota: VPN, Tor and relay detection, `is_anycast`, `hostname`, and country-level `location` and `asn`. Past the quota, each lookup fails with `:quota_exceeded` until the quota resets, and the request is let through ([When a lookup fails](#when-a-lookup-fails)). A paid plan answers more fields, each plan its own set, at the volume you need ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails)): the hosting, CDN and proxy flags, `is_bot` (whether an automated client such as a search engine's crawler uses the address), the AS's `type`, the provider behind each flag, and `bot`, whose bot it is and whether its operator vouches for the address. A field your plan does not answer is absent from the answer.
+You need Rails 6.1 and Ruby 3.3, or newer, and libcurl on the machine, which the `Dockerfile` that `rails new` writes already installs. Then make [an API key](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails), which is free and takes no card, and give it to your application:
 
 ```ruby
-# config/application.rb
+# config/application.rb, inside the Application class
 config.vpndetection = { api_key: ENV["VPNDETECTION_API_KEY"] }
 ```
 
+**A file in `config/initializers` is too late for that line.** The middleware has been built by then, so it starts without your options and without the key, and nothing tells you. `config/environments/production.rb` is early enough. Both can read the key from `Rails.application.credentials` as well.
+
+On an auction site, sellers sometimes drive up the price of their own lot, from a second account and through a VPN. This controller has such a bidder confirm a phone number before the bid counts:
+
 ```ruby
-class HomeController < ApplicationController
-  def index
-    lookup = VPNDetection::Rails.lookup(request)
-    render plain: lookup&.result&.vpn? ? "Hello, VPN user" : "Hello"
+class BidsController < ApplicationController
+  def create
+    outcome = outcome_for_bidder
+    return redirect_to(phone_check_path) if outcome == "ask"
+
+    bid = Bid.create!(lot_id: params[:lot_id], amount: params[:amount], checked: outcome != "record")
+    redirect_to lot_path(bid.lot_id)
+  end
+
+  private
+
+  def outcome_for_bidder
+    found = VPNDetection::Rails.lookup(request)
+    return "record" if found.nil? # a request you told it to skip
+
+    if found.error
+      logger.error "bid not checked: #{found.error.kind}"
+      return "record"
+    end
+    return "allow" if found.result.relay?
+    return "ask" if found.result.tor? || found.result.vpn?
+
+    "allow"
   end
 end
 ```
 
-In a non-Rails Rack app, insert it yourself:
+Keep the two early returns. Once your quota is used, `found.result` is `nil`, and a controller that calls `found.result.vpn?` straight away gives every bidder a 500. `relay?` comes before the rest for people on iCloud Private Relay, many of whom don't know that they have it. A free key also tells you the country (`found.result.location["country"]`) and the network (`found.result.asn["name"]`). How to read the rest is on [the Ruby gem's page](https://docs.vpndetection.io/integrations/ruby?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails).
+
+On your own machine you are `127.0.0.1`, which is answered on the spot and flags nobody. An integration test can come from anywhere, and this one makes a real lookup:
 
 ```ruby
-use VPNDetection::Rails::Middleware, api_key: ENV["VPNDETECTION_API_KEY"]
+test "a bidder on a VPN confirms a phone number" do
+  post bids_path, params: { lot_id: 7, amount: 40 }, env: { "REMOTE_ADDR" => "138.199.7.162" } # Proton VPN, Amsterdam
+  assert_redirected_to phone_check_path
+end
 ```
 
-By default nothing is blocked. Every request gets an answer and your own code decides what to do with it, since whether a VPN visitor is a problem depends on what they're doing.
+## Whoever reaches Puma directly can lie to it
 
-## Blocking
+The address that gets looked up is `request.remote_ip`. Rails takes it from headers, and it believes them from anyone. **With nothing in front of Puma, a bidder sends `X-Forwarded-For: 1.1.1.1` and that is who you check.** So find your own setup in this table first:
 
-Set a `block_condition` and a matching request is answered with `403` and never reaches your controllers.
+| In front of Puma | Who gets looked up | What to do |
+| --- | --- | --- |
+| Thruster or Kamal, as `rails new` sets them up | the visitor | nothing |
+| nginx | the visitor, until one of them sends a `Forwarded` header | set the two headers below |
+| a CDN, then nginx or Kamal | the CDN, for every visitor, and no warning says so | add its ranges to `trusted_proxies` |
+| nothing | whoever the visitor claims to be | `ip_selector: ->(request) { request.ip }` |
 
-```ruby
-config.vpndetection = { api_key: ENV["VPNDETECTION_API_KEY"], block_condition: { is_vpn: true } }
+For nginx:
+
+```nginx
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header Forwarded "";
 ```
 
-A condition is written in the shape of an answer, and only the members you name are considered. That lets it reach the evidence, not just the flags:
+Rails 8.1 reads `Forwarded` before the other one, and nginx hands on whatever a visitor wrote there. Up to 8.1.4 that was the address it believed. Since 8.1.4.1 it raises an `IpSpoofAttackError`, and that visitor gets a 500. If you can't change the proxy, as with a cloud load balancer, `Rack::Request.forwarded_priority = [:x_forwarded]` in `config/application.rb` has the same effect as the second line.
+
+For a CDN, with one entry for each range that [Cloudflare](https://www.cloudflare.com/ips/) or yours publishes:
 
 ```ruby
-{ is_vpn: true, vpn: { provider: "nordvpn" } }         # one provider
-{ is_resproxy: true, resproxy: { hits: { gte: 5 } } }  # a numeric threshold
-{ vpn: { confidence: %w[high medium] } }               # any of these
-{ bot: { identity: "spoofed" } }                       # a client claiming a bot it is not
-[{ is_tor: true }, { is_resproxy: true }]              # a list is OR
+cdn = ["173.245.48.0/20", "2400:cb00::/32"].map { |range| IPAddr.new(range) }
+config.action_dispatch.trusted_proxies = ActionDispatch::RemoteIp::TRUSTED_PROXIES + cdn
 ```
 
-Symbol and string keys both work. Values are matched by equality, strings without regard to case. An Array means any-of. A term on a member the answer holds as a list, such as `pubproxy: { protocols: "socks5" }` or `web: { port: 443 }`, matches when any element matches it, and an object term must match one element whole. A Hash of `gte`/`gt`/`lte`/`lt` compares numbers, and every bound you give must hold, so two of them are a range. Members set to `false` or `nil` are ignored, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the middleware is built rather than silently blocking all your traffic.
+Your list replaces the one Rails has, which is why the old one is added back. If Kamal handles the certificate (`ssl: true`), it drops the CDN's header until you set `forward_headers: true` under `proxy`.
 
-Replace the refusal with `on_blocked`, which returns a Rack triplet:
+`VPNDetection::Rails.header_ip_selector("CF-Connecting-IP")` as the `ip_selector` reads the CDN's own header, and `xff_ip_selector(1)` counts one proxy from the right. Both take anybody's word, so use them only where no visitor can get around the proxy. An `ip_selector` changes this check alone. `request.remote_ip` stays as it was, and Rails' `rate_limit` counts by it.
 
-```ruby
-on_blocked: ->(request, lookup) { [303, { "location" => "/no-vpn" }, []] }
-```
+To be sure, log `found.ip` for an hour of real traffic. The gem warns you once of an address that is private and so flags nobody, once of a `Forwarded` that got past your proxy, and once of a header from someone who reached Puma directly. All three go to standard error and not to your Rails log.
 
-An option the middleware does not read does nothing, and a misspelled `block_condition` would block nobody, so building the middleware warns of it, once for each key, naming the option it is nearest to (`unknown option :block_conditon, which does nothing. Did you mean :block_condition?`). It never stops the app booting. Option names are symbols: a key written as a string is warned of too.
+## Turn Tor away before Rails starts
 
-## Let verified crawlers through
-
-With `allow_bots: true`, the request's own `User-Agent` goes with its lookup when it names a crawler, and a request whose answer says its crawler is `verified`, the agent's operator vouching for the address, is never refused, whatever your `block_condition` matches. The answer is still on the request. It is off by default. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. Not every plan answers the verdict, or `bot` ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails)): on a key whose plan does not, no crawler is let through, and the middleware warns once.
+If you would never take a bid over Tor, say so in the options, and those visitors get a `403` without reaching a controller:
 
 ```ruby
-# config/application.rb
 config.vpndetection = {
   api_key: ENV["VPNDETECTION_API_KEY"],
-  block_condition: { is_hosting: true },
-  allow_bots: true,
+  block_condition: { is_tor: true },
+  on_blocked: ->(request, found) {
+    Rails.logger.info "refused #{found.ip} on #{request.path}"
+    [403, { "content-type" => "text/html; charset=utf-8" }, [Rails.public_path.join("no-tor.html").read]]
+  },
 }
 ```
 
-```ruby
-# config.ru, or any Rack app
-use VPNDetection::Rails::Middleware, api_key: ENV["VPNDETECTION_API_KEY"],
-                                     block_condition: { is_hosting: true }, allow_bots: true
-```
+Put the page in place first, since a missing `public/no-tor.html` turns the refusal into a 500. Without `on_blocked` the answer is a line of JSON and your log has no trace of the request, since Rails' logger sits further down. These are other conditions you may want:
 
-The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer from a plan that includes it carries one: a free key's answer carries no `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
+| Condition | Refuses |
+| --- | --- |
+| `[{ is_tor: true }, { is_vpn: true }]` | either of them |
+| `{ asn: { asn: 9009 } }` | everybody on one network, by its number |
+| `{ vpn: { provider: %w[nordvpn protonvpn] } }` | two VPN services, on [a plan that names them](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) |
+| `{ user_agent: { agent: "Googlebot", verdict: "spoofed" } }` | whoever only says they are Googlebot, with [`allow_bots`](#leave-the-lots-open-to-googlebot) on |
 
-```ruby
-block_condition: { user_agent: { verdict: "spoofed" } }
-```
+Write the values as strings and numbers. A symbol such as `:NL`, or a range such as `1..5`, matches nobody, and there is no warning for it. There is no way to write an exception, because `false` is ignored: `{ is_hosting: true, is_relay: false }` refuses many people on a privacy relay. Put that kind of rule in the controller, relay first. [Block VPN and Tor traffic](https://docs.vpndetection.io/get-started/web-apps?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) goes through the rest.
 
-An answer with an agent is cached apart from the address's plain answer and from another agent's, so a cache that held one entry per visitor holds one per visitor and agent.
+## Look up bidders, not everyone who browses
 
-## Where the client address comes from
-
-Get this setting right, or none of the above works.
-
-**In Rails**, the default reads `env["action_dispatch.remote_ip"]`, the answer `ActionDispatch::RemoteIp` computed from `X-Forwarded-For` minus your `config.action_dispatch.trusted_proxies`. That is the right fix behind a load balancer: tell Rails which proxies are yours and it resolves the visitor for you. `Rack::Request#ip` does *not* read that entry, so reading Rails' own is what makes your `trusted_proxies` mean anything here. **With nothing in front of the app server, that default can be forged**: `RemoteIp` believes `X-Forwarded-For` without checking that the connection came from a proxy, so any visitor picks the address that gets looked up. There, pass `ip_selector: ->(request) { request.ip }`. The middleware warns once when it sees that setup: a request carrying `X-Forwarded-For`, `Client-IP` or `Forwarded` from a public address outside `trusted_proxies`.
-
-**In a bare Rack app** there is no such entry and the default falls back to `Rack::Request#ip`. Rack's `ip` returns the connecting address, `REMOTE_ADDR`, unless that is a trusted proxy, which by default means a loopback or private address. Only then does it read the forwarding headers, and it takes the right-most entry that is not a trusted proxy. The test suite pins both. Behind an edge on a public address, or one that appends rather than overwrites, name your edge's header instead:
+Until you say otherwise, each new address that opens a page is a lookup. This leaves only the requests that change something:
 
 ```ruby
-ip_selector: VPNDetection::Rails.header_ip_selector("CF-Connecting-IP")
+skip: ->(request) { request.get? || request.head? }
 ```
 
-That header is read from every connection, whatever your proxy settings, so name it only when your edge is the one way in: let only its published address ranges reach the app, or have your own proxy drop the header from every other connection. Otherwise a visitor who reaches the app directly picks the address that gets looked up.
+The middleware runs before the session is loaded, so `skip` can go by a path or a method but not by `current_user`. A skipped request has no answer, and no condition applies to it. Skip the paths where payment providers send you webhooks too, if you refuse servers. Files in `public/` cost nothing, since Rails serves them before the middleware is reached.
 
-`VPNDetection::Rails.xff_ip_selector` reads `X-Forwarded-For` directly, and `xff_ip_selector(1)` counts one trusted hop from the right. Anything else, pass your own callable: it receives the Rack request and returns an address.
+## Leave the lots open to Googlebot
 
-**Behind a proxy that writes only `X-Forwarded-For`, a visitor's own `Forwarded` header names the address.** Rack 3 reads `Forwarded` first, for `Rack::Request#ip` and Rails' `remote_ip` alike, and nginx passes a visitor's copy through untouched, so a request sending `Forwarded: for=1.1.1.1` is looked up as `1.1.1.1`. Clear the header at the proxy, `proxy_set_header Forwarded "";` in nginx, or tell Rack to read `X-Forwarded-For` alone at the top of `config.ru`:
+Google crawls from servers, so a rule on `is_hosting` keeps it out. With `allow_bots: true` a crawler's `User-Agent` is sent with its address, and a request whose answer says `verified` gets in whatever you refuse. Your plan has to answer `user_agent` for that. If it doesn't, Googlebot is refused like any other server, and a warning tells you.
+
+## The day no answer comes
+
+A slow network, a used-up quota or a key that somebody rotated all end the same way: the bid goes through, your condition isn't tried, and `found.error` says what happened. `fail_closed: true` refuses everybody for as long as it lasts, on every page. If a single action can't go without an answer, [refuse in its controller](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails).
+
+Of all these, **the gem logs only a used-up quota**, at error level and once a minute at most. With a wrong key everybody walks in, Tor included, and your log looks healthy. So keep the `logger.error` above, and have `unauthorized` and `quota_exceeded` wake somebody.
+
+## What it adds to a request
+
+A new address costs one lookup, for which a visitor waits 2.5 seconds at the longest, without a second try. For the next hour that Puma worker remembers it, so four workers may ask four times. A site with millions of visitors a day is better off with [a file on its own server](https://docs.vpndetection.io/get-started/api-or-database?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails).
+
+Don't let your app look anything up while it boots. When Puma runs several workers it loads Rails once and forks, and a libcurl that was used before the fork no longer works after it. Every request it checks then ends in a 500 with `Ethon::Errors::ForkSafety`. The middleware itself waits for the first visitor.
+
+## Without Rails
 
 ```ruby
-Rack::Request.forwarded_priority = [:x_forwarded]
+# config.ru
+require "vpndetection/rails"
+
+use VPNDetection::Rails::Middleware, api_key: ENV["VPNDETECTION_API_KEY"]
+run MyApp
 ```
 
-The middleware warns once when a request through a proxy carries both headers. From Rails 8.1.4.1, `RemoteIp` itself refuses a request whose `Forwarded` and `X-Forwarded-For` name different visitors, raising `ActionDispatch::RemoteIp::IpSpoofAttackError`, and the middleware leaves that to Rails, as your own `remote_ip` call would. Puma answers it with a 500, not a 400: the address is first read above `ShowExceptions`, in this middleware or else in Rails' own request logging, so nothing maps the error. Clearing the header at the proxy avoids it.
+The options are the same, and `VPNDetection::Rails.lookup(env)` has the answer. Here the address is Rack's `request.ip`, which believes no header from a visitor who connects directly. Rack 3 prefers `Forwarded` as well, so behind nginx clear it as above.
 
-If the address resolves to a private one, the middleware says so once. That is expected locally and is the signal to fix your configuration anywhere else.
+## Options
 
-## When a lookup fails
+| Option | Default | |
+| --- | --- | --- |
+| `api_key` | | your key |
+| `block_condition` | none | whom to refuse |
+| `on_blocked` | a JSON `403` | what they get, as a Rack response |
+| `skip` | nothing | requests to leave alone |
+| `ip_selector` | `request.remote_ip` | whose address to look up |
+| `allow_bots` | `false` | let verified crawlers past the condition |
+| `fail_closed` | `false` | refuse when there is no answer |
+| `timeout`, `retries` | `2.5`, `0` | how long a visitor waits, in seconds |
+| `client` | made from the key | a [`VPNDetection::Client`](https://docs.vpndetection.io/integrations/ruby?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) of yours, with its own `timeout` |
+| `logger` | `Rails.logger` | where a used-up quota is logged |
+| `on_warn` | standard error | `->(message) { Rails.logger.warn(message) }` puts warnings in your log |
+| `on_missing_field` | `:warn` | `:ignore`, or `:raise` when a condition names a field your plan leaves out |
+| `enabled` | `true` | `config.vpndetection[:enabled] = false` in `config/environments/test.rb` leaves the middleware out |
 
-The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Pass `fail_closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
+A misspelled option starts all the same, with a warning that names the nearest one. `{ is_vpn: false }` and other conditions that would match everybody stop Rails at boot.
 
-A spent quota is a failed lookup too: the client raises `:quota_exceeded` and the request is let through with nothing attached but the error, and no `block_condition` is evaluated. `fail_closed: true` refuses it, as it refuses any failed lookup. An answer that ever has `cap_reached` true is the same (from 3.0.0). Each one is also logged at error level, naming `quota_exceeded`, at most once a minute however many requests are refused, to `Rails.logger`, or to the `logger:` you pass, and to standard error in a Rack app with neither. A key past its quota is logged from 3.0.1, an answer with `cap_reached` true since 3.0.0. A request that fails any other way logs nothing.
+## Fields that are nil
 
-## Cost and latency
-
-Answers are cached for an hour, so a returning visitor costs nothing, and private addresses never leave the process. A cache miss is one request to our API, bounded at 2.5 seconds by default and not retried: on a request path, failing open fast beats holding a visitor while we retry. Pass `timeout:` (seconds; `0` is no bound) or `retries:` to change either, and `nil` for either is its default.
-
-Files in `public/`, compiled assets included, never reach the middleware: `ActionDispatch::Static` answers them first, so they cost no lookup. Skip the routes you do not care about:
+Nobody checked a field that is `nil`, since your plan leaves it out. A condition on such a flag never matches, and one warning tells you so. If your plan has the object and leaves out the detail, as with `vpn.confidence`, there is no warning ([which plan has what](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails#a-missing-field-is-not-false)).
 
 ```ruby
-skip: ->(request) { request.path == "/up" || request.path.start_with?("/webhooks") }
+found.result.is_hosting # nil on a free key
+found.result.hosting?   # false on a free key, even for a server
 ```
-
-Beyond a few million distinct visitors a day, stop calling the API per request: [download the dataset](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails#databases) and look addresses up locally instead.
-
-## Absent is not false
-
-A free key's answer leaves out `is_hosting`, `is_cdn`, `is_bot`, the five proxy flags (`is_ispproxy` and `ispproxy` among them) and the AS's `type`, and of the detail behind each flag answers only Tor's and relay's. A member the answer does not carry is `nil`, which means "not in this answer" rather than "checked, and no", and a `false` from `vpn?` on an answer without `is_vpn` is the same: never "not a VPN". Ruby makes that easy to lose, since `nil` and `false` are both falsy.
-
-```ruby
-lookup.result.hosting?            # true or false, never nil
-lookup.result.is_hosting          # nil when your plan does not include it
-lookup.result.included?(:is_hosting)
-```
-
-A `block_condition` naming a member your plan does not serve can never match, so the middleware warns once instead of failing silently: a condition on `is_bot`, or on `asn: { type: ... }`, which it names as `asn.type`, is reported that way on a plan that does not answer it. Pass `on_missing_field: :raise` to make it an error.
 
 ## Other Libraries
 

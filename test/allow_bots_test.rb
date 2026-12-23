@@ -4,7 +4,7 @@ require_relative 'test_helper'
 require 'rack/builder'
 require 'rack/mock_request'
 
-# `allow_bots`, through a real Rack stack built as the README builds it: the
+# `allow_bots`, through a real Rack stack built as a config.ru builds it: the
 # request's own User-Agent reaches the API, and a crawler the answer calls
 # `verified` is never refused. Every request comes from a public peer, since a
 # bogon is answered locally with nothing sent.
@@ -39,7 +39,7 @@ class AllowBotsTest < Minitest::Test
     Typhoeus::Expectation.clear
   end
 
-  # The README's Rack form, built once as a server builds config.ru:
+  # The Rack form, built once as a server builds config.ru:
   # Rack::Builder#call would build the middleware afresh for every request.
   def readme_app(**extra)
     Rack::Builder.new do
