@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.5 - 2026-12-23
+
+### Fixes
+
+- Require vpndetection 6.1.4: allow_bots remembers only a public address ([`20f8d33`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/20f8d338df19262c061bb2d13ac56afc08c4f2a2))
+
 ## 3.0.4 - 2026-12-22
 
 ### Fixes
