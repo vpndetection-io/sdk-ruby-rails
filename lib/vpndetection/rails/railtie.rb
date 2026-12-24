@@ -11,15 +11,19 @@ module VPNDetection
     #
     # Every key but `enabled` goes to the middleware as an option, so one it does
     # not read, a misspelling, is warned of when the app boots.
+    #
+    # The options are read when Rails builds the middleware stack, after the
+    # files in config/initializers. The middleware takes its place before them,
+    # so one of those can still put another middleware before or after it.
     class Railtie < ::Rails::Railtie
       config.vpndetection = ActiveSupport::OrderedOptions.new
 
       initializer 'vpndetection.middleware' do |app|
-        options = app.config.vpndetection.to_h
-        next if options.delete(:enabled) == false
+        next if app.config.vpndetection.to_h[:enabled] == false
 
         app.middleware.insert_after(
-          ActionDispatch::RemoteIp, VPNDetection::Rails::Middleware, **options
+          ActionDispatch::RemoteIp, VPNDetection::Rails::Middleware,
+          settings: -> { app.config.vpndetection.to_h }
         )
       end
     end

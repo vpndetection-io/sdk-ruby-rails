@@ -18,7 +18,7 @@ You need Rails 6.1 and Ruby 3.3, or newer, and libcurl on the machine, which the
 config.vpndetection = { api_key: ENV["VPNDETECTION_API_KEY"] }
 ```
 
-**A file in `config/initializers` is too late for that line.** The middleware has been built by then, so it starts without your options and without the key, and nothing tells you. `config/environments/production.rb` is early enough. Both can read the key from `Rails.application.credentials` as well.
+That line can also go in `config/environments/production.rb`, or in a file of its own under `config/initializers`. All three can read the key from `Rails.application.credentials` as well.
 
 On an auction site, sellers sometimes drive up the price of their own lot, from a second account and through a VPN. This controller has such a bidder confirm a phone number before the bid counts:
 

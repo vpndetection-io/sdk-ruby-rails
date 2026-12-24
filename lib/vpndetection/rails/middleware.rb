@@ -36,8 +36,14 @@ module VPNDetection
       # `config.vpndetection` takes to leave the middleware out. Known to the core, so none is a stray.
       OWN_OPTIONS = %i[on_blocked enabled].freeze
 
-      def initialize(app, **options)
+      # @param settings [#call, nil] answers more options when this is built,
+      #   which the Railtie reads `config.vpndetection` through. `enabled: false`
+      #   there leaves every request alone.
+      def initialize(app, settings: nil, **options)
         @app = app
+        options = settings.call.merge(options) unless settings.nil?
+        return if !settings.nil? && options[:enabled] == false
+
         @on_blocked = options.delete(:on_blocked)
         # Refused here: a non-callable one raised NoMethodError on every refusal (3.0.1).
         unless @on_blocked.nil? || @on_blocked.respond_to?(:call)
@@ -55,6 +61,8 @@ module VPNDetection
       end
 
       def call(env)
+        return @app.call(env) if @core.nil?
+
         request = ::Rack::Request.new(env)
         warn_forgeable(request) if @check_forgery
         warn_passed_through(request) if @check_passed_through
