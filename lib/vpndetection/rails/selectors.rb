@@ -103,8 +103,11 @@ module VPNDetection
     end
 
     # @api private
+    # A peer that is no address, `unix:` say, is no trusted proxy: `===` raises for it.
     def trusted?(proxies, address)
       proxies.any? { |proxy| proxy === address } # rubocop:disable Style/CaseEquality
+    rescue IPAddr::Error
+      false
     end
 
     # @api private

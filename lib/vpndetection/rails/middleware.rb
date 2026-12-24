@@ -67,10 +67,12 @@ module VPNDetection
         request = ::Rack::Request.new(env)
         warn_forgeable(request) if @check_forgery
         warn_passed_through(request) if @check_passed_through
-        warn_passed_over(request) if @check_passed_over
         lookup = @core.evaluate(request)
         return @app.call(env) if lookup.nil?
 
+        # After the lookup, so a skipped request is never read for this: it resolves
+        # remote_ip, which raises Rails' spoofing error on headers that disagree.
+        warn_passed_over(request) if @check_passed_over
         env[ENV_KEY] = lookup
         return @on_blocked.call(request, lookup) if lookup.blocked?
 

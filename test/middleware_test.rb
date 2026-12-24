@@ -358,6 +358,24 @@ class MiddlewareTest < Minitest::Test
     assert_empty warnings
   end
 
+  # A server can report a peer that is no address, and a skipped request is never read for the
+  # warning, which would resolve remote_ip and raise on headers that disagree.
+  def test_the_passed_over_check_never_fails_a_request
+    client, = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
+    chain = { 'X-Forwarded-For' => "#{PUBLIC_IP}, 45.83.91.9" }
+    ['', 'unix:', '10.0.0.5:123', 'fe80::1%br-lan'].each do |peer|
+      body = request_through(remote_ip_stack(client: client, on_warn: ->(_m) {}), remote_addr: peer, headers: chain)
+
+      assert body['attached'], peer.inspect
+    end
+
+    spoofed = chain.merge('Client-IP' => '45.83.91.77')
+    stack = remote_ip_stack(client: client, skip: ->(_request) { true }, on_warn: ->(_m) {})
+    body = request_through(stack, remote_addr: '10.0.0.5', headers: spoofed)
+
+    refute body['attached'], 'skipped, and let through'
+  end
+
   def remote_ip_stack(proxies: nil, **options)
     require 'action_dispatch'
     ActionDispatch::RemoteIp.new(VPNDetection::Rails::Middleware.new(APP, **options), true, proxies)
