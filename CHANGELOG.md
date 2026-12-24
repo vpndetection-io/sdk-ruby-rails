@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.6 - 2026-12-24
+
+### Features
+
+- Require vpndetection 6.2.0: a refused key is logged, and a forked worker no longer answers 500 ([`bb6403e`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/bb6403e2fd6f2a9167f44c05d1ec674bcaa13f84))
+
+### Fixes
+
+- Rails: read config.vpndetection set in config/initializers ([`cb8b9fe`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/cb8b9fe7ecb155b2db0e3a812420c40779d77f45))
+- Rails: warn when a CDN's edge is looked up in place of the visitor ([`b1c471f`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/b1c471f153aa48e065dafa59211ff967b7a860eb))
+
 ## 3.0.5 - 2026-12-23
 
 ### Fixes
