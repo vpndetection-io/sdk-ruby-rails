@@ -38,7 +38,7 @@ class RailtieTest < Minitest::Test
   def setup
     node = App.app
     node = node.instance_variable_get(:@app) until node.is_a?(VPNDetection::Rails::Middleware)
-    node.instance_variable_get(:@core).instance_variable_set(:@capped_logged_at, nil)
+    node.instance_variable_get(:@core).instance_variable_set(:@logged_at, {})
   end
 
   def teardown

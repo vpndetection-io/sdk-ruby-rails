@@ -50,7 +50,9 @@ class RailtieOptionsTest < Minitest::Test
 
   # The Railtie's own `enabled`, and the adapter's `on_blocked`, are known keys beside the base's.
   def test_a_correctly_spelled_config_warns_of_nothing
-    config = "{ api_key: 'k_config', base_url: 'http://127.0.0.1:9', block_condition: { is_vpn: true }, " \
+    # A real origin: a lookup that fails is warned of.
+    origin = TestServer.new(delay: 0) { |path| [200, JSON.generate({ 'ip' => path[1..], 'is_vpn' => false })] }
+    config = "{ api_key: 'k_config', base_url: '#{origin.base_url}', block_condition: { is_vpn: true }, " \
              'allow_bots: true, fail_closed: false, on_missing_field: :ignore, skip: ->(_request) { false }, ' \
              'retries: 0, timeout: 2, ip_selector: VPNDetection::Rails.header_ip_selector("X-Visitor"), ' \
              'on_blocked: ->(_request, _lookup) { [403, {}, []] }, enabled: true }'
@@ -59,5 +61,7 @@ class RailtieOptionsTest < Minitest::Test
     assert status.success?, output
     refute_match(/\[vpndetection\]/, output)
     assert_match(/^status 200$/, output)
+  ensure
+    origin&.stop
   end
 end

@@ -118,7 +118,7 @@ Put the page in place first, since a missing `public/no-tor.html` turns the refu
 | `{ vpn: { provider: %w[nordvpn protonvpn] } }` | two VPN services, on [a plan that names them](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) |
 | `{ user_agent: { agent: "Googlebot", verdict: "spoofed" } }` | whoever only says they are Googlebot, with [`allow_bots`](#leave-the-lots-open-to-googlebot) on |
 
-Write the values as strings and numbers. A symbol such as `:NL`, or a range such as `1..5`, matches nobody, and there is no warning for it. There is no way to write an exception, because `false` is ignored: `{ is_hosting: true, is_relay: false }` refuses many people on a privacy relay. Put that kind of rule in the controller, relay first. [Block VPN and Tor traffic](https://docs.vpndetection.io/get-started/web-apps?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) goes through the rest.
+A value is a string, a number or `true`. A symbol such as `:NL` counts as its name, a range such as `1..5` covers a number, and a value that could never match, a regular expression say, stops Rails at boot. There is no way to write an exception, because `false` is ignored: `{ is_hosting: true, is_relay: false }` refuses many people on a privacy relay. Put that kind of rule in the controller, relay first. [Block VPN and Tor traffic](https://docs.vpndetection.io/get-started/web-apps?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) goes through the rest.
 
 ## Look up bidders, not everyone who browses
 
@@ -138,13 +138,13 @@ Google crawls from servers, so a rule on `is_hosting` keeps it out. With `allow_
 
 A slow network, a used-up quota or a key that somebody rotated all end the same way: the bid goes through, your condition isn't tried, and `found.error` says what happened. `fail_closed: true` refuses everybody for as long as it lasts, on every page. If a single action can't go without an answer, [refuse in its controller](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails).
 
-Of all these, **the gem logs only a used-up quota**, at error level and once a minute at most. With a wrong key everybody walks in, Tor included, and your log looks healthy. So keep the `logger.error` above, and have `unauthorized` and `quota_exceeded` wake somebody.
+With a wrong key everybody walks in, Tor included. The gem writes `unauthorized`, `forbidden` and a used-up quota to your log at error level, and warns of a `network`, `server_error` or `rate_limited` failure through `on_warn`, each at most once a minute. It warns at boot when there is no key at all. Keep the `logger.error` above, and have `unauthorized` and `quota_exceeded` wake somebody.
 
 ## What it adds to a request
 
 A new address costs one lookup, for which a visitor waits 2.5 seconds at the longest, without a second try. For the next hour that Puma worker remembers it, so four workers may ask four times. A site with millions of visitors a day is better off with [a file on its own server](https://docs.vpndetection.io/get-started/api-or-database?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails).
 
-Don't let your app look anything up while it boots. When Puma runs several workers it loads Rails once and forks, and a libcurl that was used before the fork no longer works after it. Every request it checks then ends in a 500 with `Ethon::Errors::ForkSafety`. The middleware itself waits for the first visitor.
+Don't let your app look anything up while it boots. When Puma runs several workers it loads Rails once and forks, and a libcurl that was used before the fork no longer works after it. No request is checked from then on: each goes through, or is refused under `fail_closed`, and your log says why. The middleware itself waits for the first visitor. If your app has to look something up at boot, on Linux call `Ethon::Curl.allow_handles_after_fork!` in each worker's boot hook.
 
 ## Without Rails
 
@@ -171,7 +171,7 @@ The options are the same, and `VPNDetection::Rails.lookup(env)` has the answer. 
 | `fail_closed` | `false` | refuse when there is no answer |
 | `timeout`, `retries` | `2.5`, `0` | how long a visitor waits, in seconds |
 | `client` | made from the key | a [`VPNDetection::Client`](https://docs.vpndetection.io/sdks/ruby?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) of yours, with its own `timeout` |
-| `logger` | `Rails.logger` | where a used-up quota is logged |
+| `logger` | `Rails.logger` | where a used-up quota and a refused key are logged |
 | `on_warn` | standard error | `->(message) { Rails.logger.warn(message) }` puts warnings in your log |
 | `on_missing_field` | `:warn` | `:ignore`, or `:raise` when a condition names a field your plan leaves out |
 | `enabled` | `true` | `config.vpndetection[:enabled] = false` in `config/environments/test.rb` leaves the middleware out |
@@ -180,7 +180,7 @@ A misspelled option starts all the same, with a warning that names the nearest o
 
 ## Fields that are nil
 
-Nobody checked a field that is `nil`, since your plan leaves it out. A condition on such a flag never matches, and one warning tells you so. If your plan has the object and leaves out the detail, as with `vpn.confidence`, there is no warning ([which plan has what](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails#a-missing-field-is-not-false)).
+Nobody checked a field that is `nil`, since your plan leaves it out. A condition on such a flag never matches, and one warning tells you so. The same goes for a detail your plan leaves out of an object it has, as with `vpn.confidence` ([which plan has what](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails#a-missing-field-is-not-false)).
 
 ```ruby
 found.result.is_hosting # nil on a free key

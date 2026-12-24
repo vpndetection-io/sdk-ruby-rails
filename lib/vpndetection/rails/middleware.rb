@@ -24,7 +24,8 @@ module VPNDetection
     # the error, no condition is evaluated, and `fail_closed` refuses it. An answer
     # that ever carries `cap_reached` is the same, and is also logged at error
     # level, at most once a minute, to `logger:`, which is `Rails.logger` in a
-    # Rails app.
+    # Rails app. A refused key is logged there too, and a network failure, a
+    # server error or a rate limit is warned of, each as seldom.
     #
     # An option no one reads, `block_conditon` for `block_condition`, builds all the
     # same and is warned of once, naming the nearest option; a stray key never raises.
