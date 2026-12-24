@@ -69,7 +69,7 @@ The address that gets looked up is `request.remote_ip`. Rails takes it from head
 | --- | --- | --- |
 | Thruster or Kamal, as `rails new` sets them up | the visitor | nothing |
 | nginx | the visitor, until one of them sends a `Forwarded` header | set the two headers below |
-| a CDN, then nginx or Kamal | the CDN, for every visitor, and no warning says so | add its ranges to `trusted_proxies` |
+| a CDN, then nginx or Kamal | the CDN, for every visitor | add its ranges to `trusted_proxies` |
 | nothing | whoever the visitor claims to be | `ip_selector: ->(request) { request.ip }` |
 
 For nginx:
@@ -92,7 +92,7 @@ Your list replaces the one Rails has, which is why the old one is added back. If
 
 `VPNDetection::Rails.header_ip_selector("CF-Connecting-IP")` as the `ip_selector` reads the CDN's own header, and `xff_ip_selector(1)` counts one proxy from the right. Both take anybody's word, so use them only where no visitor can get around the proxy. An `ip_selector` changes this check alone. `request.remote_ip` stays as it was, and Rails' `rate_limit` counts by it.
 
-To be sure, log `found.ip` for an hour of real traffic. The gem warns you once of an address that is private and so flags nobody, once of a `Forwarded` that got past your proxy, and once of a header from someone who reached Puma directly. All three go to standard error and not to your Rails log.
+To be sure, log `found.ip` for an hour of real traffic. The gem warns you once of an address that is private and so flags nobody, once of a `Forwarded` that got past your proxy, once of a header from someone who reached Puma directly, and once of a public address left of the one looked up, as a CDN leaves it. A visitor can cause that last one too, and Kamal with `ssl: true` and no `forward_headers` drops what it would be read from. All four go to standard error and not to your Rails log.
 
 ## Turn Tor away before Rails starts
 

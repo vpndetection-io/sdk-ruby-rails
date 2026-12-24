@@ -62,13 +62,50 @@ module VPNDetection
       peer = request.get_header('REMOTE_ADDR').to_s
       return nil unless public_address?(peer)
 
-      # RemoteIp's own list, from the object it leaves in env; Rails has kept
-      # it there as @proxies since 4.0.
-      proxies = remote_ip.instance_variable_get(:@proxies)
-      return nil unless proxies.respond_to?(:any?)
-      return nil if proxies.any? { |proxy| proxy === peer } # rubocop:disable Style/CaseEquality
+      proxies = trusted_proxies(remote_ip)
+      return nil if proxies.nil? || trusted?(proxies, peer)
 
       peer
+    end
+
+    # How many entries left of the visitor's are read for a public address.
+    PASSED_OVER_DEPTH = 10
+
+    # @api private
+    # The peer, when it is a proxy Rails trusts and `X-Forwarded-For` holds
+    # another public address left of the one Rails took as the visitor, as it
+    # does behind a CDN whose ranges are not in trusted_proxies.
+    def passed_over_proxy(request)
+      remote_ip = request.get_header('action_dispatch.remote_ip')
+      return nil if remote_ip.nil?
+
+      # `b` since a header holding a byte that is no UTF-8 would raise in `split`.
+      chain = request.get_header('HTTP_X_FORWARDED_FOR').to_s.b.split(',').map(&:strip)
+      return nil if chain.length < 2
+
+      peer = request.get_header('REMOTE_ADDR').to_s
+      proxies = trusted_proxies(remote_ip)
+      return nil if proxies.nil? || !trusted?(proxies, peer)
+
+      visitor = remote_ip.to_s
+      at = chain.rindex(visitor)
+      return nil if at.nil?
+
+      left = chain[[at - PASSED_OVER_DEPTH, 0].max...at]
+      left.any? { |entry| entry != visitor && public_address?(entry) } ? peer : nil
+    end
+
+    # @api private
+    # RemoteIp's own list, from the object it leaves in env; Rails has kept it
+    # there as @proxies since 4.0.
+    def trusted_proxies(remote_ip)
+      proxies = remote_ip.instance_variable_get(:@proxies)
+      proxies.respond_to?(:any?) ? proxies : nil
+    end
+
+    # @api private
+    def trusted?(proxies, address)
+      proxies.any? { |proxy| proxy === address } # rubocop:disable Style/CaseEquality
     end
 
     # @api private

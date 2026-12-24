@@ -317,6 +317,47 @@ class MiddlewareTest < Minitest::Test
     assert_empty warnings
   end
 
+  # Behind a CDN then nginx, with the CDN's ranges not trusted, Rails takes the CDN's edge as the visitor
+  # and the visitor's own address stays to its left. Said once, however many requests.
+  def test_warns_once_when_a_trusted_proxy_leaves_another_public_address_left_of_the_visitor
+    edge = '45.83.91.9'
+    client, calls = serving({ 'ip' => edge, 'is_vpn' => true })
+    warnings = []
+    stack = remote_ip_stack(client: client, on_warn: ->(m) { warnings << m })
+
+    2.times do
+      body = request_through(stack, remote_addr: '10.0.0.5', headers: { 'X-Forwarded-For' => "#{PUBLIC_IP}, #{edge}" })
+      assert_equal edge, body['ip'], 'the default still reads remote_ip'
+    end
+
+    assert_equal 1, warnings.length, warnings.inspect
+    assert_includes warnings.first, 'through 10.0.0.5, a trusted proxy'
+    assert_includes warnings.first, 'add its ranges to config.action_dispatch.trusted_proxies'
+    refute_includes warnings.first, PUBLIC_IP
+    assert_equal 2, calls.length
+  end
+
+  # One public address, a private one left of it, a broken byte, and a CDN whose ranges are trusted.
+  def test_no_passed_over_warning_where_nothing_public_is_left_of_the_visitor
+    client, = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
+    warnings = []
+    on_warn = ->(m) { warnings << m }
+    [
+      [nil, PUBLIC_IP],
+      [nil, "10.0.0.7, #{PUBLIC_IP}"],
+      [nil, "junk\xff, #{PUBLIC_IP}".b],
+      [nil, "#{PUBLIC_IP}, #{PUBLIC_IP}"],
+      [[IPAddr.new('45.83.92.0/24'), IPAddr.new('10.0.0.0/8')], "#{PUBLIC_IP}, 45.83.92.1"],
+    ].each do |proxies, forwarded|
+      stack = remote_ip_stack(proxies: proxies, client: client, on_warn: on_warn)
+      body = request_through(stack, remote_addr: '10.0.0.5', headers: { 'X-Forwarded-For' => forwarded })
+
+      assert_equal PUBLIC_IP, body['ip'], forwarded.inspect
+    end
+
+    assert_empty warnings
+  end
+
   def remote_ip_stack(proxies: nil, **options)
     require 'action_dispatch'
     ActionDispatch::RemoteIp.new(VPNDetection::Rails::Middleware.new(APP, **options), true, proxies)

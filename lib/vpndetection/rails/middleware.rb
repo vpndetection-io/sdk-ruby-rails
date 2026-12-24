@@ -53,6 +53,7 @@ module VPNDetection
         # Only the default selector reads Rails' remote_ip, or Rack's ip.
         @check_forgery = !options.key?(:ip_selector)
         @check_passed_through = @check_forgery
+        @check_passed_over = @check_forgery
         @on_warn = options[:on_warn]
         @core = VPNDetection::Middleware::Core.new(
           Rails.default_ip_selector, Rails::SELECTORS.user_agent, known_options: OWN_OPTIONS,
@@ -66,6 +67,7 @@ module VPNDetection
         request = ::Rack::Request.new(env)
         warn_forgeable(request) if @check_forgery
         warn_passed_through(request) if @check_passed_through
+        warn_passed_over(request) if @check_passed_over
         lookup = @core.evaluate(request)
         return @app.call(env) if lookup.nil?
 
@@ -108,6 +110,20 @@ module VPNDetection
                   "passes a visitor's own Forwarded through, and that names the address looked up. " \
                   'If yours does, clear the header there (nginx: proxy_set_header Forwarded "";), ' \
                   'or set Rack::Request.forwarded_priority = [:x_forwarded] in config.ru.'
+        say(message)
+      end
+
+      # Once, as above.
+      def warn_passed_over(request)
+        proxy = Rails.passed_over_proxy(request)
+        return if proxy.nil?
+
+        @check_passed_over = false
+        message = "a request through #{proxy}, a trusted proxy, carries another public address in " \
+                  'X-Forwarded-For left of the one taken as the visitor. If a CDN is in front of that ' \
+                  "proxy, every visitor is looked up as the CDN's own edge: add its ranges to " \
+                  'config.action_dispatch.trusted_proxies. A visitor can write that header too, so ' \
+                  'ignore this where no CDN is.'
         say(message)
       end
 
