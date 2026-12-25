@@ -50,8 +50,8 @@ module VPNDetection
           raise ArgumentError, "vpndetection: on_blocked must respond to call, not #{@on_blocked.inspect}"
         end
         @on_blocked ||= method(:refuse)
-        # Only the default selector reads Rails' remote_ip, or Rack's ip.
-        @check_forgery = !options.key?(:ip_selector)
+        # Only the default selector reads Rails' remote_ip, or Rack's ip. nil is unset.
+        @check_forgery = options[:ip_selector].nil?
         @check_passed_through = @check_forgery
         @check_passed_over = @check_forgery
         @on_warn = options[:on_warn]

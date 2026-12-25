@@ -317,6 +317,26 @@ class MiddlewareTest < Minitest::Test
     assert_empty warnings
   end
 
+  # nil is unset, as `config.vpndetection.ip_selector = nil` writes it: the default is read, so its
+  # warnings are said. Through 3.0.6 a nil one kept the default and silenced all three.
+  def test_an_ip_selector_of_nil_warns_as_the_default_does
+    client, = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
+    warnings = []
+    options = { client: client, ip_selector: nil, on_warn: ->(m) { warnings << m } }
+    request_through(remote_ip_stack(**options), remote_addr: '45.83.91.9',
+                                                headers: { 'X-Forwarded-For' => PUBLIC_IP })
+    request_through(remote_ip_stack(**options), remote_addr: '10.0.0.5',
+                                                headers: { 'X-Forwarded-For' => "#{PUBLIC_IP}, 45.83.91.9" })
+    request_through(VPNDetection::Rails::Middleware.new(APP, **options),
+                    remote_addr: '10.0.0.5',
+                    headers: { 'Forwarded' => "for=#{PUBLIC_IP}", 'X-Forwarded-For' => '45.83.91.9' })
+
+    assert_equal 3, warnings.length, warnings.inspect
+    assert_includes warnings[0], 'came from 45.83.91.9'
+    assert_includes warnings[1], 'a trusted proxy, carries another public address'
+    assert_includes warnings[2], 'carries Forwarded beside X-Forwarded-For'
+  end
+
   # Behind a CDN then nginx, with the CDN's ranges not trusted, Rails takes the CDN's edge as the visitor
   # and the visitor's own address stays to its left. Said once, however many requests.
   def test_warns_once_when_a_trusted_proxy_leaves_another_public_address_left_of_the_visitor
