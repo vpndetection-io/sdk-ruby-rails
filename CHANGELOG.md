@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.7 - 2026-12-25
+
+### Features
+
+- Require vpndetection 6.3.0: lookup refuses text that is no IP address ([`59f4052`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/59f4052ee3b19a2e9f5484b08a9c6e96759cf7a3))
+
+### Fixes
+
+- Rails: keep the forged-header warnings with ip_selector set to nil ([`8a3ed83`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/8a3ed8396bb0d460f38542819c21bbc31dba56e1))
+
 ## 3.0.6 - 2026-12-24
 
 ### Features
