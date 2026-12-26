@@ -95,6 +95,22 @@ class RailtieTest < Minitest::Test
     assert_match(/\bERROR\b.*quota_exceeded/, LOG.string)
   end
 
+  # nil is unset, as `config.vpndetection.logger = nil` writes it. Through 3.0.7 it kept Rails.logger out
+  # and the line went to standard error.
+  def test_a_logger_of_nil_is_the_rails_logger
+    stub_lookups('45.83.91.1' => { status: 401, body: { 'error' => 'invalid API key' } })
+    { 'as an option' => { logger: nil }, 'from the config' => { settings: -> { { logger: nil } } } }.each do |name, extra|
+      stack = VPNDetection::Rails::Middleware.new(
+        ->(_env) { [200, {}, []] }, client: VPNDetection::Client.new(cache: false, retries: 0),
+                                    ip_selector: ->(_request) { '45.83.91.1' }, **extra
+      )
+      before = LOG.string.length
+      Rack::MockRequest.new(stack).get('/')
+
+      assert_includes LOG.string[before..], 'unauthorized', name
+    end
+  end
+
   # A key past its quota is a 429 with no answer, and is logged to the app's own logger as a capped answer is.
   def test_a_spent_quota_is_logged_to_the_rails_logger_and_the_request_passes
     spent = TestHelper::CORPUS['middleware']['quotaSpent']

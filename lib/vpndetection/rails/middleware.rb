@@ -55,9 +55,10 @@ module VPNDetection
         @check_passed_through = @check_forgery
         @check_passed_over = @check_forgery
         @on_warn = options[:on_warn]
+        # nil is unset: merged over the default, it sent the log to standard error instead.
+        options[:logger] = rails_logger if options[:logger].nil?
         @core = VPNDetection::Middleware::Core.new(
-          Rails.default_ip_selector, Rails::SELECTORS.user_agent, known_options: OWN_OPTIONS,
-                                                                  **{ logger: rails_logger }.compact, **options
+          Rails.default_ip_selector, Rails::SELECTORS.user_agent, known_options: OWN_OPTIONS, **options
         )
       end
 
