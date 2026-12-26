@@ -134,6 +134,8 @@ The middleware runs before the session is loaded, so `skip` can go by a path or 
 
 Google crawls from servers, so a rule on `is_hosting` keeps it out. With `allow_bots: true` a crawler's `User-Agent` is sent with its address, and a request whose answer says `verified` gets in whatever you refuse. Your plan has to answer `user_agent` for that. If it doesn't, Googlebot is refused like any other server, and a warning tells you.
 
+An address gets four different crawler `User-Agent`s looked up in an hour, so inventing one per request can't drain your quota. A fifth isn't sent, nor is one that names its crawler only after the first 1,024 bytes, so the `spoofed` condition can't refuse either one. `found.agent_withheld?` is `true` then, which lets your controller tell that apart from a plan with no verdict.
+
 ## The day no answer comes
 
 A slow network, a used-up quota or a key that somebody rotated all end the same way: the bid goes through, your condition isn't tried, and `found.error` says what happened. `fail_closed: true` refuses everybody for as long as it lasts, on every page. If a single action can't go without an answer, [refuse in its controller](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails).
