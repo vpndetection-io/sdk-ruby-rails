@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.8 - 2026-12-26
+
+### Features
+
+- Require vpndetection 6.4.0: agent_withheld?, 8 more crawlers, a null in an object refused ([`4166bbd`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/4166bbd5aa1724e009869afafd0e67be415d320b))
+
+### Fixes
+
+- Rails before 8.1: say nothing of a Forwarded header Rails does not read ([`44f1015`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/44f1015d86b05dd65a07a0399fccf24ebbdb1489))
+- Rails: keep logging to Rails.logger when logger is set to nil ([`a6f424c`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/a6f424c3e2cc21e5f5c3ddf38ae9965c997282c0))
+
 ## 3.0.7 - 2026-12-25
 
 ### Features
