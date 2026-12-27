@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.9 - 2026-12-27
+
+### Fixes
+
+- Require vpndetection 6.4.1: a wrong base_url is logged, 4 more crawlers ([`65e720e`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/65e720ecee4adb41c07b4fe8ad5e3477c25822bc))
+
 ## 3.0.8 - 2026-12-26
 
 ### Features
