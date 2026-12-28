@@ -140,7 +140,7 @@ An address gets four different crawler `User-Agent`s looked up in an hour, so in
 
 A slow network, a used-up quota or a key that somebody rotated all end the same way: the bid goes through, your condition isn't tried, and `found.error` says what happened. `fail_closed: true` refuses everybody for as long as it lasts, on every page. If a single action can't go without an answer, [refuse in its controller](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails).
 
-With a wrong key everybody walks in, Tor included. The gem writes `unauthorized`, `forbidden` and a used-up quota to your log at error level, and warns of a `network`, `server_error` or `rate_limited` failure through `on_warn`, each at most once a minute. It warns at boot when there is no key at all. Keep the `logger.error` above, and have `unauthorized` and `quota_exceeded` wake somebody.
+With a wrong key everybody walks in, Tor included. The gem writes `unauthorized`, `forbidden` and a used-up quota to your log at error level, and warns of a `network`, `server_error` or `rate_limited` failure through `on_warn`, each at most once a minute. A `base_url` that answers a lookup with a 404 is not our API, so no request is being checked: the log says `a lookup raised bad_request with status 404` at error level. It warns at boot when there is no key at all. Keep the `logger.error` above, and have `unauthorized` and `quota_exceeded` wake somebody.
 
 ## What it adds to a request
 
@@ -173,7 +173,7 @@ The options are the same, and `VPNDetection::Rails.lookup(env)` has the answer. 
 | `fail_closed` | `false` | refuse when there is no answer |
 | `timeout`, `retries` | `2.5`, `0` | how long a visitor waits, in seconds |
 | `client` | made from the key | a [`VPNDetection::Client`](https://docs.vpndetection.io/sdks/ruby?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) of yours, with its own `timeout` |
-| `logger` | `Rails.logger` | where a used-up quota and a refused key are logged |
+| `logger` | `Rails.logger` | where a used-up quota, a refused key and a 404 from a wrong `base_url` are logged |
 | `on_warn` | standard error | `->(message) { Rails.logger.warn(message) }` puts warnings in your log |
 | `on_missing_field` | `:warn` | `:ignore`, or `:raise` when a condition names a field your plan leaves out |
 | `enabled` | `true` | `config.vpndetection[:enabled] = false` in `config/environments/test.rb` leaves the middleware out |
