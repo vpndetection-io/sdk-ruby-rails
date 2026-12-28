@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.10 - 2026-12-28
+
+### Features
+
+- Require vpndetection 6.5.0: proxy details say how they matched, long batch lines fail alone ([`798764d`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/798764df8c15a490fb96e950b43228ae131a9abb))
+
 ## 3.0.9 - 2026-12-27
 
 ### Fixes
