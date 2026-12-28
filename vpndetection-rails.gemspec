@@ -25,5 +25,5 @@ Gem::Specification.new do |spec|
   spec.require_paths = ['lib']
 
   spec.add_dependency 'rack', '>= 2.2'
-  spec.add_dependency 'vpndetection', '>= 6.4.1', '< 7'
+  spec.add_dependency 'vpndetection', '>= 6.5.0', '< 7'
 end
