@@ -59,6 +59,17 @@ class RailtieTest < Minitest::Test
     assert_equal 2, calls.length
   end
 
+  # Some proxies write a visitor's address with its port. It was looked up as no address, which refused no one
+  # and logged nothing.
+  def test_an_address_written_with_its_port_is_refused
+    calls = stub_lookups('45.83.91.1' => { body: { 'ip' => '45.83.91.1', 'is_vpn' => true } })
+    env = { 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_X_VISITOR' => '45.83.91.1:51234' }
+    response = Rack::MockRequest.new(App).get('/', env)
+
+    assert_equal 403, response.status
+    assert_equal ["#{BASE_URL}/45.83.91.1"], calls
+  end
+
   # `allow_bots` from config.vpndetection: the request's own User-Agent reaches
   # the API, and a verified crawler passes the condition it meets.
   def test_allow_bots_reaches_the_middleware
