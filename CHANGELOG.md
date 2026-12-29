@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.11 - 2026-12-29
+
+### Fixes
+
+- Require vpndetection 6.5.1: a visitor's address with a port is looked up ([`c54496e`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/c54496e33ba99dcec6a4309814dd783d8220af72))
+
 ## 3.0.10 - 2026-12-28
 
 ### Features
