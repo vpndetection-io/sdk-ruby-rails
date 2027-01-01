@@ -63,7 +63,7 @@ end
 
 ## Whoever reaches Puma directly can lie to it
 
-The address that gets looked up is `request.remote_ip`. Rails takes it from headers, and it believes them from anyone. **With nothing in front of Puma, a bidder sends `X-Forwarded-For: 1.1.1.1` and that is who you check.** So find your own setup in this table first:
+The middleware usually looks up `request.remote_ip`. Rails takes it from headers, and it believes them from anyone. **With nothing in front of Puma, a bidder sends `X-Forwarded-For: 1.1.1.1` and that is who you check.** So find your own setup in this table first:
 
 | In front of Puma | Who gets looked up | What to do |
 | --- | --- | --- |
@@ -71,6 +71,8 @@ The address that gets looked up is `request.remote_ip`. Rails takes it from head
 | nginx | the visitor, until one of them sends a `Forwarded` header | set the two headers below |
 | a CDN, then nginx or Kamal | the CDN, for every visitor | add its ranges to `trusted_proxies` |
 | nothing | whoever the visitor claims to be | `ip_selector: ->(request) { request.ip }` |
+
+If your proxy includes a port in `X-Forwarded-For`, Rails before 8.1 skips that entry, so `request.remote_ip` can be the proxy itself. The middleware takes the port off and asks Rails again with your list of trusted proxies. Your controller still sees the original `request.remote_ip`.
 
 For nginx:
 

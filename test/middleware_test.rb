@@ -162,6 +162,57 @@ class MiddlewareTest < Minitest::Test
     assert_match(/VPNDetection/, body['error'])
   end
 
+  def test_remote_ip_looks_up_a_peer_written_with_its_port
+    client, calls = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
+    body = request_through(remote_ip_stack(client: client), remote_addr: "#{PUBLIC_IP}:51234")
+
+    assert_equal PUBLIC_IP, body['ip']
+    assert body['is_vpn']
+    assert_equal ["#{BASE_URL}/#{PUBLIC_IP}"], calls
+  end
+
+  def test_remote_ip_reads_forwarded_entries_with_ports_and_honors_the_apps_proxies
+    ipv6 = '2001:4860:4860::8888'
+    calls = stub_lookups(PUBLIC_IP => { body: { 'ip' => PUBLIC_IP } }, ipv6 => { body: { 'ip' => ipv6 } })
+    proxies = [IPAddr.new('10.0.0.0/8'), IPAddr.new('45.83.91.9')]
+    stack = remote_ip_stack(client: VPNDetection::Client.new(cache: false, retries: 0), proxies: proxies)
+    { "#{PUBLIC_IP}:51234" => PUBLIC_IP, "[#{ipv6}]:443" => ipv6,
+      "#{PUBLIC_IP}:51234, 45.83.91.9:443" => PUBLIC_IP }.each do |forwarded, visitor|
+      body = request_through(stack, remote_addr: '10.0.0.5', headers: { 'X-Forwarded-For' => forwarded })
+
+      assert_equal visitor, body['ip'], forwarded
+      assert body['answered']
+    end
+    assert_equal 3, calls.length
+  end
+
+  def test_the_proxy_warning_recognizes_forwarded_entries_with_ports
+    client, calls = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
+    messages = []
+    stack = remote_ip_stack(client: client, on_warn: ->(m) { messages << m })
+    headers = { 'X-Forwarded-For' => "45.83.91.9:443, #{PUBLIC_IP}:51234" }
+    body = request_through(stack, remote_addr: '10.0.0.5:80', headers: headers)
+
+    assert_equal PUBLIC_IP, body['ip']
+    assert_equal ["#{BASE_URL}/#{PUBLIC_IP}"], calls
+    assert_equal 1, messages.grep(/add its ranges to config.action_dispatch.trusted_proxies/).length
+  end
+
+  def test_a_client_header_never_replaces_a_forwarded_entry_with_a_port
+    client, calls = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
+    stack = remote_ip_stack(client: client)
+    headers = { 'X-Forwarded-For' => "#{PUBLIC_IP}:51234", 'Client-IP' => '45.83.91.9' }
+    if ActionPack.gem_version >= Gem::Version.new('8.1')
+      assert_raises(ActionDispatch::RemoteIp::IpSpoofAttackError) do
+        request_through(stack, remote_addr: '10.0.0.5', headers: headers)
+      end
+    else
+      body = request_through(stack, remote_addr: '10.0.0.5', headers: headers)
+      assert_equal PUBLIC_IP, body['ip']
+      assert_equal ["#{BASE_URL}/#{PUBLIC_IP}"], calls
+    end
+  end
+
   # Rails' RemoteIp leaves the trusted answer on the env, and Rack::Request#ip
   # does NOT read it - so using Rack's alone would silently ignore whatever
   # trusted_proxies the application configured. This is what makes the Railtie's

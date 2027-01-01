@@ -71,9 +71,9 @@ module VPNDetection
         lookup = @core.evaluate(request)
         return @app.call(env) if lookup.nil?
 
-        # After the lookup, so a skipped request is never read for this: it resolves
-        # remote_ip, which raises Rails' spoofing error on headers that disagree.
-        warn_passed_over(request) if @check_passed_over
+        # Compare with the visitor we looked up, which can differ from
+        # remote_ip when the proxy wrote an address with its port.
+        warn_passed_over(request, lookup.ip) if @check_passed_over
         env[ENV_KEY] = lookup
         return @on_blocked.call(request, lookup) if lookup.blocked?
 
@@ -117,8 +117,8 @@ module VPNDetection
       end
 
       # Once, as above.
-      def warn_passed_over(request)
-        proxy = Rails.passed_over_proxy(request)
+      def warn_passed_over(request, visitor)
+        proxy = Rails.passed_over_proxy(request, visitor)
         return if proxy.nil?
 
         @check_passed_over = false

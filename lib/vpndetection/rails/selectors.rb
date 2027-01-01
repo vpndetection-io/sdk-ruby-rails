@@ -44,9 +44,50 @@ module VPNDetection
       # `to_s` because RemoteIp leaves a lazily-resolving object here, not a
       # String, and a lookup needs the address.
       rails = request.get_header('action_dispatch.remote_ip')
-      return rails.to_s unless rails.nil?
+      return request.ip if rails.nil?
+      return rails.to_s unless defined?(::ActionDispatch::RemoteIp::GetIp) &&
+                               rails.instance_of?(::ActionDispatch::RemoteIp::GetIp)
 
-      request.ip
+      without_ports(request, rails)
+    end
+
+    # RemoteIp drops a peer written with a port. Before Rails 8.1 it drops
+    # forwarded entries with ports too. Ask the same resolver with the app's
+    # trusted proxies, leaving the request and its remote_ip alone.
+    # @api private
+    def without_ports(request, remote_ip)
+      peer = request.get_header('REMOTE_ADDR').to_s.b
+      bare_peer = VPNDetection::Middleware.without_port(peer)
+      changes = {}
+      changes['REMOTE_ADDR'] = bare_peer unless bare_peer == peer
+
+      unless remote_ip_reads_forwarded?
+        header = request.get_header('HTTP_X_FORWARDED_FOR').to_s.b
+        if header.include?(':')
+          entries = header.strip.split(/[,\s]+/)
+          bare = entries.map { |entry| VPNDetection::Middleware.without_port(entry) }
+          changes['HTTP_X_FORWARDED_FOR'] = bare.join(', ') unless bare == entries
+        end
+      end
+      return remote_ip.to_s if changes.empty?
+
+      # Preserve any disagreement Rails itself raises. On older Rails,
+      # a Client-IP could win solely because Rails skipped the ported entry.
+      forwarded = changes.key?('HTTP_X_FORWARDED_FOR')
+      remote_ip.to_s if forwarded && request.get_header('HTTP_CLIENT_IP')
+      ask_remote_ip(remote_ip, request.env.merge(changes), forwarded)
+    end
+
+    # @api private
+    def ask_remote_ip(remote_ip, env, forwarded)
+      check = remote_ip.instance_variable_get(:@check_ip)
+      proxies = trusted_proxies(remote_ip)
+      remote_ip.class.new(::ActionDispatch::Request.new(env), check, proxies).to_s
+    rescue ::ActionDispatch::RemoteIp::IpSpoofAttackError
+      raise unless forwarded
+
+      env.delete('HTTP_CLIENT_IP')
+      remote_ip.class.new(::ActionDispatch::Request.new(env), check, proxies).to_s
     end
 
     # @api private
@@ -58,7 +99,7 @@ module VPNDetection
       remote_ip = request.get_header('action_dispatch.remote_ip')
       return nil if remote_ip.nil? || forwarding_header(request).nil?
 
-      peer = request.get_header('REMOTE_ADDR').to_s
+      peer = VPNDetection::Middleware.without_port(request.get_header('REMOTE_ADDR').to_s.b)
       return nil unless public_address?(peer)
 
       proxies = trusted_proxies(remote_ip)
@@ -74,19 +115,19 @@ module VPNDetection
     # The peer, when it is a proxy Rails trusts and `X-Forwarded-For` holds
     # another public address left of the one Rails took as the visitor, as it
     # does behind a CDN whose ranges are not in trusted_proxies.
-    def passed_over_proxy(request)
+    def passed_over_proxy(request, visitor = framework_ip(request))
       remote_ip = request.get_header('action_dispatch.remote_ip')
       return nil if remote_ip.nil?
 
       # `b` since a header holding a byte that is no UTF-8 would raise in `split`.
-      chain = request.get_header('HTTP_X_FORWARDED_FOR').to_s.b.split(',').map(&:strip)
+      header = request.get_header('HTTP_X_FORWARDED_FOR').to_s.b
+      chain = header.split(',').map { |entry| VPNDetection::Middleware.without_port(entry.strip) }
       return nil if chain.length < 2
 
-      peer = request.get_header('REMOTE_ADDR').to_s
+      peer = VPNDetection::Middleware.without_port(request.get_header('REMOTE_ADDR').to_s.b)
       proxies = trusted_proxies(remote_ip)
       return nil if proxies.nil? || !trusted?(proxies, peer)
 
-      visitor = remote_ip.to_s
       at = chain.rindex(visitor)
       return nil if at.nil?
 
@@ -130,7 +171,7 @@ module VPNDetection
       return nil if request.get_header('action_dispatch.remote_ip') && !remote_ip_reads_forwarded?
       return nil if %w[HTTP_FORWARDED HTTP_X_FORWARDED_FOR].any? { |name| request.get_header(name).to_s.empty? }
 
-      request.get_header('REMOTE_ADDR').to_s
+      VPNDetection::Middleware.without_port(request.get_header('REMOTE_ADDR').to_s.b)
     end
 
     # @api private
