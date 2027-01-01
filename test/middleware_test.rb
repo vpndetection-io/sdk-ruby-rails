@@ -162,6 +162,33 @@ class MiddlewareTest < Minitest::Test
     assert_match(/VPNDetection/, body['error'])
   end
 
+  def test_settings_refuse_an_explicitly_empty_condition_list
+    assert VPNDetection::Rails::Middleware.new(APP, settings: -> { {} })
+    assert_raises(ArgumentError) do
+      VPNDetection::Rails::Middleware.new(APP, settings: -> { { block_condition: [] } })
+    end
+  end
+
+  def test_active_support_json_leaves_the_api_key_and_visitor_out
+    require 'active_support'
+    require 'active_support/json'
+    key = 'k_json'
+    calls = stub_lookups(PUBLIC_IP => { body: { 'ip' => PUBLIC_IP, 'is_vpn' => true } })
+    client = VPNDetection::Client.new(api_key: key)
+    stack = VPNDetection::Rails::Middleware.new(APP, client: client)
+    body = request_through(stack, remote_addr: PUBLIC_IP)
+    assert body['answered']
+    assert_equal 1, calls.length
+
+    transport = client.instance_variable_get(:@transport)
+    [client, client.oauth, client.database, transport, transport.config, stack].each do |holder|
+      [JSON.generate(holder.as_json), JSON.generate(holder.as_json(only: :access_token))].each do |printed|
+        refute_includes printed, key, holder.class.name
+        refute_includes printed, PUBLIC_IP, holder.class.name
+      end
+    end
+  end
+
   def test_remote_ip_looks_up_a_peer_written_with_its_port
     client, calls = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
     body = request_through(remote_ip_stack(client: client), remote_addr: "#{PUBLIC_IP}:51234")
