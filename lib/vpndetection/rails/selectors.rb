@@ -71,23 +71,12 @@ module VPNDetection
       end
       return remote_ip.to_s if changes.empty?
 
-      # Preserve any disagreement Rails itself raises. On older Rails,
-      # a Client-IP could win solely because Rails skipped the ported entry.
-      forwarded = changes.key?('HTTP_X_FORWARDED_FOR')
-      remote_ip.to_s if forwarded && request.get_header('HTTP_CLIENT_IP')
-      ask_remote_ip(remote_ip, request.env.merge(changes), forwarded)
-    end
-
-    # @api private
-    def ask_remote_ip(remote_ip, env, forwarded)
+      # Let Rails check the headers as received and with the ports removed.
+      # Only the app knows which header its proxy writes.
+      remote_ip.to_s if changes.key?('HTTP_X_FORWARDED_FOR') && request.get_header('HTTP_CLIENT_IP')
+      env = request.env.merge(changes)
       check = remote_ip.instance_variable_get(:@check_ip)
-      proxies = trusted_proxies(remote_ip)
-      remote_ip.class.new(::ActionDispatch::Request.new(env), check, proxies).to_s
-    rescue ::ActionDispatch::RemoteIp::IpSpoofAttackError
-      raise unless forwarded
-
-      env.delete('HTTP_CLIENT_IP')
-      remote_ip.class.new(::ActionDispatch::Request.new(env), check, proxies).to_s
+      remote_ip.class.new(::ActionDispatch::Request.new(env), check, trusted_proxies(remote_ip)).to_s
     end
 
     # @api private

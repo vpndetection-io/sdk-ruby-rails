@@ -72,7 +72,7 @@ The middleware usually looks up `request.remote_ip`. Rails takes it from headers
 | a CDN, then nginx or Kamal | the CDN, for every visitor | add its ranges to `trusted_proxies` |
 | nothing | whoever the visitor claims to be | `ip_selector: ->(request) { request.ip }` |
 
-If your proxy includes a port in `X-Forwarded-For`, Rails before 8.1 skips that entry, so `request.remote_ip` can be the proxy itself. The middleware takes the port off and asks Rails again with your list of trusted proxies. Your controller still sees the original `request.remote_ip`.
+If your proxy includes a port in `X-Forwarded-For`, Rails before 8.1 skips that entry, so `request.remote_ip` can be the proxy itself. The middleware takes the port off and asks Rails again with your list of trusted proxies. Your controller still sees the original `request.remote_ip`. If `Client-IP` and `X-Forwarded-For` disagree, Rails can raise `IpSpoofAttackError` with or without the port, so have your proxy set one header and clear the other.
 
 For nginx:
 

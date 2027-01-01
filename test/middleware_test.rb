@@ -225,19 +225,16 @@ class MiddlewareTest < Minitest::Test
     assert_equal 1, messages.grep(/add its ranges to config.action_dispatch.trusted_proxies/).length
   end
 
-  def test_a_client_header_never_replaces_a_forwarded_entry_with_a_port
+  def test_rails_still_checks_for_conflicting_headers_when_a_proxy_adds_a_port
     client, calls = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
     stack = remote_ip_stack(client: client)
-    headers = { 'X-Forwarded-For' => "#{PUBLIC_IP}:51234", 'Client-IP' => '45.83.91.9' }
-    if ActionPack.gem_version >= Gem::Version.new('8.1')
+    ["#{PUBLIC_IP}:51234", PUBLIC_IP, '10.0.0.7:443'].each do |forwarded|
+      headers = { 'X-Forwarded-For' => forwarded, 'Client-IP' => '45.83.91.9' }
       assert_raises(ActionDispatch::RemoteIp::IpSpoofAttackError) do
         request_through(stack, remote_addr: '10.0.0.5', headers: headers)
       end
-    else
-      body = request_through(stack, remote_addr: '10.0.0.5', headers: headers)
-      assert_equal PUBLIC_IP, body['ip']
-      assert_equal ["#{BASE_URL}/#{PUBLIC_IP}"], calls
     end
+    assert_empty calls
   end
 
   # Rails' RemoteIp leaves the trusted answer on the env, and Rack::Request#ip
