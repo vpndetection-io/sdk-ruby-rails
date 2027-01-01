@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.12 - 2027-01-01
+
+### Fixes
+
+- Look up the visitor when Rails receives an address with a port ([`185004b`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/185004b00bb75e64c623c983c6af7fe992cdd88a))
+- Keep Rails' check for conflicting client addresses when a header includes a port ([`b1f59da`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/b1f59daa0f64554885a3900c1cfaad3a1f98e139))
+- Require vpndetection 6.5.2 to keep keys out of Rails JSON and ignore empty alternatives in block rules ([`d52928b`](https://github.com/vpndetection-io/sdk-ruby-rails/commit/d52928bdd8a62203b743e0a182045d677bdc285c))
+
 ## 3.0.11 - 2026-12-29
 
 ### Fixes
